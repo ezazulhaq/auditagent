@@ -1,6 +1,8 @@
 package com.cb.auditagent.graph.state;
 
 import com.cb.auditagent.domain.Vulnerability;
+import com.cb.auditagent.graph.agent.AgentStage;
+import com.cb.auditagent.graph.agent.RemediationProfile;
 import com.cb.auditagent.graph.agent.StageMilestone;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -142,6 +144,11 @@ public class MultiAgentState extends AgentState {
         return val instanceof Boolean ? (Boolean) val : false;
     }
 
+    public boolean isTestsAttempted() {
+        Object val = data().get("testsAttempted");
+        return val instanceof Boolean ? (Boolean) val : false;
+    }
+
     public boolean isPlanGenerated() {
         Object val = data().get("planGenerated");
         return val instanceof Boolean ? (Boolean) val : false;
@@ -150,5 +157,37 @@ public class MultiAgentState extends AgentState {
     public String getRemediationPlan() {
         Object val = data().get("remediationPlan");
         return val instanceof String ? (String) val : null;
+    }
+
+    public RemediationProfile getRemediationProfile() {
+        Object val = data().get("remediationProfile");
+        if (val instanceof RemediationProfile profile) {
+            return profile;
+        }
+        if (val instanceof String str) {
+            return RemediationProfile.fromName(str);
+        }
+        return null;
+    }
+
+    public List<String> getTargetStages() {
+        Object val = data().get("targetStages");
+        if (val instanceof List<?> list) {
+            List<String> stages = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof AgentStage stage) {
+                    stages.add(stage.name());
+                } else if (item instanceof String str && !str.isBlank()) {
+                    stages.add(str.trim());
+                }
+            }
+            return Collections.unmodifiableList(stages);
+        }
+        return Collections.emptyList();
+    }
+
+    public String getWorkspaceRevision() {
+        Object val = data().get("workspaceRevision");
+        return val != null ? val.toString() : null;
     }
 }

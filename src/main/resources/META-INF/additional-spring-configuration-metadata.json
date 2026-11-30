@@ -445,6 +445,30 @@
     "description": "A description for 'auditagent.agent.structured-supervisor'"
   },
   {
+    "name": "auditagent.agent.deterministic-transitions",
+    "type": "java.lang.Boolean",
+    "description": "Short-circuit deterministic supervisor transitions without invoking external LLM or Jev calls.",
+    "defaultValue": true
+  },
+  {
+    "name": "auditagent.agent.adaptive-profiles",
+    "type": "java.lang.Boolean",
+    "description": "Classify vulnerabilities into adaptive execution profiles (FAST_PATH, STANDARD_AUDIT, DEEP_AUDIT) and prune unneeded stages.",
+    "defaultValue": true
+  },
+  {
+    "name": "auditagent.agent.tool-cache-enabled",
+    "type": "java.lang.Boolean",
+    "description": "Cache clean-workspace read-only verification tool results across stages until patch or rollback.",
+    "defaultValue": true
+  },
+  {
+    "name": "auditagent.agent.parallel-analytical-stages",
+    "type": "java.lang.Boolean",
+    "description": "Execute read-only analytical stages concurrently via Java 21 virtual threads.",
+    "defaultValue": true
+  },
+  {
     "name": "auditagent.agent.batch-concurrency",
     "type": "java.lang.String",
     "description": "A description for 'auditagent.agent.batch-concurrency'"

@@ -86,6 +86,18 @@ public class AgentConfig {
     @Min(1)
     private int batchConcurrency = 2;
 
+    /** Whether to short-circuit deterministic supervisor transitions without LLM/Jev calls */
+    private boolean deterministicTransitions = true;
+
+    /** Whether to classify findings into adaptive execution profiles with stage pruning */
+    private boolean adaptiveProfiles = true;
+
+    /** Whether to cache clean-workspace read-only verification tool results */
+    private boolean toolCacheEnabled = true;
+
+    /** Whether to execute read-only analytical stages concurrently via virtual threads */
+    private boolean parallelAnalyticalStages = true;
+
     // Getters and Setters
 
     public boolean isUseMultiAgent() {
@@ -249,5 +261,37 @@ public class AgentConfig {
 
     public void setBatchConcurrency(int batchConcurrency) {
         this.batchConcurrency = batchConcurrency;
+    }
+
+    public boolean isDeterministicTransitions() {
+        return deterministicTransitions;
+    }
+
+    public void setDeterministicTransitions(boolean deterministicTransitions) {
+        this.deterministicTransitions = deterministicTransitions;
+    }
+
+    public boolean isAdaptiveProfiles() {
+        return adaptiveProfiles;
+    }
+
+    public void setAdaptiveProfiles(boolean adaptiveProfiles) {
+        this.adaptiveProfiles = adaptiveProfiles;
+    }
+
+    public boolean isToolCacheEnabled() {
+        return toolCacheEnabled;
+    }
+
+    public void setToolCacheEnabled(boolean toolCacheEnabled) {
+        this.toolCacheEnabled = toolCacheEnabled;
+    }
+
+    public boolean isParallelAnalyticalStages() {
+        return parallelAnalyticalStages;
+    }
+
+    public void setParallelAnalyticalStages(boolean parallelAnalyticalStages) {
+        this.parallelAnalyticalStages = parallelAnalyticalStages;
     }
 }

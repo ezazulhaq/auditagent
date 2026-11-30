@@ -113,6 +113,9 @@ public class InitNode implements NodeAction<RemediationState> {
         updates.put("lastStage", null);
         updates.put("lastStageSuccess", null);
         updates.put("supervisorReasoning", null);
+        updates.put("remediationProfile", null);
+        updates.put("targetStages", List.of());
+        updates.put("workspaceRevision", "0");
 
         return updates;
     }

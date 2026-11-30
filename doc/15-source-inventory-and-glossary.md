@@ -20,7 +20,7 @@
 
 | File | Purpose |
 |---|---|
-| `AgentConfig.java` | Validated remediation/tool limits and Docker sandbox settings. |
+| `AgentConfig.java` | Validated remediation/tool limits, optimization toggles (`deterministicTransitions`, `adaptiveProfiles`, `toolCacheEnabled`, `parallelAnalyticalStages`), and Docker sandbox settings. |
 | `ApiSecurityFilter.java` | API session and CSRF enforcement. |
 | `CorsConfig.java` | Exact frontend-origin credentialed CORS. |
 | `DatabasePreflightCleanup.java` | Startup pre-flight bean applying idempotent DDL schema migrations and purging legacy orphaned child records before Hibernate boots. |
@@ -133,13 +133,13 @@
 |---|---|
 | `AuditWorkflowGraph.java` | Unified end-to-end graph orchestrating scan, chat, remediation, and publication. |
 | `DatabaseCheckpointSaver.java` | Native LangGraph4j state persistence backed by PostgreSQL / Supabase with thread-safe serialization and recovery. |
-| `MultiAgentRemediationGraph.java` | 15-stage Star Topology orchestration graph with a supervisor. |
+| `MultiAgentRemediationGraph.java` | 17-stage Star Topology orchestration graph with supervisor routing, adaptive profile initialization, and `PARALLEL_ANALYTICAL` virtual-thread fan-out/fan-in. |
 | `RemediationGraph.java` | Inner LangGraph4j state machine for agent execution. |
-| `RemediationState.java` | State definition for the remediation loop. |
-| `agent/*.java` | Specialized agent definitions (`AgentStage.java`, `WorkerAgentGraphFactory.java`, `RemediationOutcomeClassifier.java`, `StageMilestone.java`, `SupervisorDecision.java`). |
-| `node/SupervisorNode.java` | Dynamic routing node for the multi-agent workflow using structured JSON output (`SupervisorDecision`), fuzzy enum normalization (`normalizeAgentEnum`), compact milestone context compression (`StageMilestone`), and decoupled hop limits. |
-| `node/*.java` | Individual graph nodes (Init, ModelCall, ToolExecution, etc.). |
-| `state/MultiAgentState.java` | Agent handoff state definition; includes `milestones`, `hops`, `stageRetries`, `planGenerated`, and `remediationPlan`. |
+| `RemediationState.java` | State definition for the remediation loop (includes `workspaceRevision`). |
+| `agent/*.java` | Specialized agent definitions (`AgentStage.java`, `RemediationProfile.java`, `WorkerAgentGraphFactory.java`, `RemediationOutcomeClassifier.java`, `StageMilestone.java`, `SupervisorDecision.java`). |
+| `node/SupervisorNode.java` | Dynamic routing node with deterministic short-circuiting (`evaluateDeterministicNextStage`), profile-pruned stage filtering, structured JSON output (`SupervisorDecision`), fuzzy enum normalization, dynamic milestone compression, and parallel analytical fan-out promotion. |
+| `node/*.java` | Individual graph nodes (`InitNode`, `ModelCallNode`, `ToolExecutionNode` with clean-workspace tool caching, etc.). |
+| `state/MultiAgentState.java` | Agent handoff state definition; includes `milestones`, `hops`, `stageRetries`, `planGenerated`, `remediationPlan`, `remediationProfile`, `targetStages`, `testsAttempted`, and `workspaceRevision`. |
 | `workflow/RemediationWorkflowGraph.java` | Outer LangGraph4j state machine for the end-to-end workflow. |
 | `workflow/WorkflowState.java` | State definition for the workflow orchestration. |
 | `workflow/*.java` | Nodes for workspace setup, and publication. |
