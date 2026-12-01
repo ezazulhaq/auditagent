@@ -23,6 +23,7 @@ import com.cb.auditagent.config.AgentConfig;
 import com.cb.auditagent.config.JevProperties;
 import com.cb.auditagent.graph.agent.AgentStage;
 import com.cb.auditagent.graph.agent.RemediationOutcomeClassifier;
+import com.cb.auditagent.graph.agent.RemediationProfile;
 import com.cb.auditagent.graph.agent.StageMilestone;
 import com.cb.auditagent.graph.agent.SupervisorDecision;
 import com.cb.auditagent.graph.state.MultiAgentState;
@@ -37,6 +38,18 @@ import java.util.stream.Collectors;
 public class SupervisorNode implements NodeAction<MultiAgentState> {
     private static final Logger logger = LoggerFactory.getLogger(SupervisorNode.class);
     private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final int RECENT_MILESTONE_WINDOW = 3;
+    private static final int COMPRESSED_MILESTONE_MAX_WORDS = 20;
+
+    public static final String PARALLEL_ANALYTICAL_NODE = "PARALLEL_ANALYTICAL";
+    public static final List<AgentStage> PARALLEL_ANALYTICAL_STAGES = List.of(
+            AgentStage.CONTROL_FLOW,
+            AgentStage.DATA_FLOW,
+            AgentStage.SECURITY
+    );
+    private static final Set<String> ANALYTICAL_STAGE_NAMES = PARALLEL_ANALYTICAL_STAGES.stream()
+            .map(AgentStage::name)
+            .collect(Collectors.toUnmodifiableSet());
 
     private final ChatModel chatModel;
     private final ConversationMemoryService memoryService;
@@ -108,11 +121,21 @@ public class SupervisorNode implements NodeAction<MultiAgentState> {
             return updates;
         }
 
+        // Pillar 2: Deterministic short-circuiting prior to external Jev or ChatModel calls
+        SupervisorDecision deterministic = evaluateDeterministicNextStage(state);
+        if (deterministic != null) {
+            logger.info("Supervisor: Deterministic transition to '{}' (reason: {})",
+                    deterministic.nextAgent(), deterministic.reasoning());
+            return finalizeRoutingDecision(state, deterministic.nextAgent(), deterministic.reasoning());
+        }
+
         // Fast-path: Route with TypeSafe Jev Model if enabled
         String jevDecision = routeWithJev(state);
         if (jevDecision != null) {
             return finalizeRoutingDecision(state, jevDecision, "Selected via Jev fast-path routing");
         }
+
+        List<AgentStage> availableStages = resolveAvailableStages(state);
 
         StringBuilder promptBuilder = new StringBuilder();
         promptBuilder.append("You are the Orchestrator Supervisor for an Agentic Code Review & Remediation workflow.\n");
@@ -127,10 +150,7 @@ public class SupervisorNode implements NodeAction<MultiAgentState> {
         }
 
         promptBuilder.append("Available Agents:\n");
-        for (AgentStage stage : AgentStage.values()) {
-            // Skip PLANNING since it has already run
-            if (stage == AgentStage.PLANNING)
-                continue;
+        for (AgentStage stage : availableStages) {
             promptBuilder.append("- ").append(stage.name()).append(": ").append(stage.getStageName()).append("\n");
         }
         promptBuilder.append("- COMPLETE: If all necessary stages are done and the fix is fully verified.\n");
@@ -201,7 +221,186 @@ public class SupervisorNode implements NodeAction<MultiAgentState> {
 
         // Parse structured response with resilient fuzzy normalization
         SupervisorDecision decision = parseSupervisorResponse(aiText);
-        return finalizeRoutingDecision(state, decision.nextAgent(), decision.reasoning());
+        SupervisorDecision scoped = enforceTargetStageWhitelist(state, decision, availableStages);
+        return finalizeRoutingDecision(state, scoped.nextAgent(), scoped.reasoning());
+    }
+
+    private SupervisorDecision enforceTargetStageWhitelist(
+            MultiAgentState state,
+            SupervisorDecision decision,
+            List<AgentStage> availableStages) {
+        String candidate = decision.nextAgent();
+        if ("COMPLETE".equals(candidate) || "FAIL".equals(candidate) || availableStages.isEmpty()) {
+            return decision;
+        }
+        boolean allowed = availableStages.stream().anyMatch(s -> s.name().equals(candidate));
+        if (allowed) {
+            return decision;
+        }
+
+        Set<String> completed = state.getMilestones().stream()
+                .filter(m -> m.stage() != null)
+                .map(m -> m.stage().name())
+                .collect(Collectors.toSet());
+
+        for (AgentStage stage : availableStages) {
+            if (stage == AgentStage.POST_FIX && !state.isPatchApplied()) {
+                continue;
+            }
+            if (!completed.contains(stage.name())) {
+                String reason = "Redirected out-of-profile stage " + candidate + " to target stage " + stage.name();
+                logger.info("Supervisor: {} (runId={})", reason, state.getRunId());
+                return new SupervisorDecision(stage.name(), reason);
+            }
+        }
+
+        return new SupervisorDecision(AgentStage.ROOT_CAUSE.name(),
+                "Redirected out-of-profile stage " + candidate + " to ROOT_CAUSE");
+    }
+
+    /**
+     * Evaluates mathematically certain transitions prior to invoking Jev or ChatModel.
+     *
+     * @param state current multi-agent graph state
+     * @return a deterministic {@link SupervisorDecision}, or {@code null} if model routing is required
+     */
+    public SupervisorDecision evaluateDeterministicNextStage(MultiAgentState state) {
+        if (!config.isDeterministicTransitions() || state == null) {
+            return null;
+        }
+
+        String lastStage = state.getLastStage();
+
+        // Rule A: ROOT_CAUSE applied a patch -> proceed immediately to POST_FIX verification
+        if ("ROOT_CAUSE".equals(lastStage) && state.isPatchApplied()) {
+            return new SupervisorDecision(
+                    AgentStage.POST_FIX.name(),
+                    "Deterministic short-circuit: patch applied in ROOT_CAUSE, proceeding directly to POST_FIX.");
+        }
+
+        // Rule B: POST_FIX passed compile, rescan, and tests (if attempted) -> COMPLETE
+        if ("POST_FIX".equals(lastStage)
+                && state.isPatchApplied()
+                && state.isCompilePassed()
+                && state.isRescanPassed()
+                && (!state.isTestsAttempted() || state.isTestsPassed())) {
+            return new SupervisorDecision(
+                    "COMPLETE",
+                    "Deterministic short-circuit: POST_FIX compile, rescan, and tests verified.");
+        }
+
+        // Rule C: POST_FIX verification failed -> retry ROOT_CAUSE while retry budget remains
+        if ("POST_FIX".equals(lastStage)) {
+            int rootCauseRetries = state.getStageRetries().getOrDefault(AgentStage.ROOT_CAUSE.name(), 0);
+            if (rootCauseRetries < config.getMaxStageRetries()) {
+                return new SupervisorDecision(
+                        AgentStage.ROOT_CAUSE.name(),
+                        "Deterministic short-circuit: POST_FIX verification incomplete/failed, retrying ROOT_CAUSE.");
+            }
+            return new SupervisorDecision(
+                    "FAIL",
+                    "Deterministic short-circuit: POST_FIX verification failed and ROOT_CAUSE retry budget exhausted.");
+        }
+
+        // Rule D: FAST_PATH profile skips intermediate review stages directly to ROOT_CAUSE
+        if (config.isAdaptiveProfiles() && !state.isPatchApplied()) {
+            RemediationProfile profile = state.getRemediationProfile();
+            if (profile == RemediationProfile.FAST_PATH && (lastStage == null || "PLANNING".equals(lastStage))) {
+                if (hasExplicitFalsePositiveConclusion(state)) {
+                    return new SupervisorDecision(
+                            "COMPLETE",
+                            "Deterministic short-circuit: FAST_PATH confirmed false positive.");
+                }
+                return new SupervisorDecision(
+                        AgentStage.ROOT_CAUSE.name(),
+                        "Deterministic short-circuit: FAST_PATH profile routing directly to ROOT_CAUSE.");
+            }
+
+            // If all pruned pre-patch target stages have completed, advance deterministically to ROOT_CAUSE
+            List<String> targetStages = resolveConfiguredTargetStageNames(state);
+            if (!targetStages.isEmpty() && targetStages.contains(AgentStage.ROOT_CAUSE.name())
+                    && areAllPrePatchReviewStagesCompleted(state, targetStages)) {
+                if (hasExplicitFalsePositiveConclusion(state)) {
+                    return new SupervisorDecision(
+                            "COMPLETE",
+                            "Deterministic short-circuit: analytical stages confirmed false positive.");
+                }
+                return new SupervisorDecision(
+                        AgentStage.ROOT_CAUSE.name(),
+                        "Deterministic short-circuit: all targeted review stages completed, proceeding to ROOT_CAUSE.");
+            }
+        }
+
+        return null;
+    }
+
+    public List<AgentStage> resolveAvailableStages(MultiAgentState state) {
+        List<String> targetStages = config.isAdaptiveProfiles()
+                ? resolveConfiguredTargetStageNames(state)
+                : Collections.emptyList();
+
+        return Arrays.stream(AgentStage.values())
+                .filter(stage -> stage != AgentStage.PLANNING)
+                .filter(stage -> targetStages.isEmpty() || targetStages.contains(stage.name()))
+                .collect(Collectors.toList());
+    }
+
+    private List<String> resolveConfiguredTargetStageNames(MultiAgentState state) {
+        if (state == null) {
+            return Collections.emptyList();
+        }
+        List<String> explicit = state.getTargetStages();
+        if (explicit != null && !explicit.isEmpty()) {
+            return explicit;
+        }
+        RemediationProfile profile = state.getRemediationProfile();
+        return profile != null ? profile.getTargetStageNames() : Collections.emptyList();
+    }
+
+    private boolean areAllPrePatchReviewStagesCompleted(MultiAgentState state, List<String> targetStages) {
+        Set<String> completedStages = state.getMilestones().stream()
+                .filter(m -> m.stage() != null)
+                .map(m -> m.stage().name())
+                .collect(Collectors.toSet());
+
+        boolean hasPrePatchReviewStages = false;
+        for (String stageName : targetStages) {
+            if (AgentStage.PLANNING.name().equals(stageName)
+                    || AgentStage.ROOT_CAUSE.name().equals(stageName)
+                    || AgentStage.POST_FIX.name().equals(stageName)) {
+                continue;
+            }
+            hasPrePatchReviewStages = true;
+            if (!completedStages.contains(stageName)) {
+                return false;
+            }
+        }
+        return hasPrePatchReviewStages;
+    }
+
+    public List<AgentStage> resolvePendingAnalyticalStages(MultiAgentState state) {
+        List<String> targetStages = resolveConfiguredTargetStageNames(state);
+        if (targetStages.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Set<String> completed = state.getMilestones().stream()
+                .filter(m -> m.stage() != null)
+                .map(m -> m.stage().name())
+                .collect(Collectors.toSet());
+
+        return PARALLEL_ANALYTICAL_STAGES.stream()
+                .filter(stage -> targetStages.contains(stage.name()))
+                .filter(stage -> !completed.contains(stage.name()))
+                .collect(Collectors.toList());
+    }
+
+    private boolean shouldGroupAnalyticalStages(MultiAgentState state, String candidateAgent) {
+        return config.isParallelAnalyticalStages()
+                && ANALYTICAL_STAGE_NAMES.contains(candidateAgent)
+                && !state.isPatchApplied()
+                && !PARALLEL_ANALYTICAL_NODE.equals(state.getLastStage())
+                && resolvePendingAnalyticalStages(state).size() >= 2;
     }
 
     private Map<String, Object> finalizeRoutingDecision(MultiAgentState state, String candidateAgent, String candidateReasoning) {
@@ -213,6 +412,14 @@ public class SupervisorNode implements NodeAction<MultiAgentState> {
         SupervisorDecision guarded = enforcePatchBeforeCompletion(state, candidateAgent, candidateReasoning);
         String nextAgent = guarded.nextAgent();
         String reasoning = guarded.reasoning();
+
+        // Pillar 4: Promote analytical read-only stage selection to concurrent fan-out group
+        if (shouldGroupAnalyticalStages(state, nextAgent)) {
+            List<AgentStage> pendingAnalytical = resolvePendingAnalyticalStages(state);
+            String stageList = pendingAnalytical.stream().map(AgentStage::name).collect(Collectors.joining(", "));
+            reasoning = "Parallel analytical fan-out for [" + stageList + "] (triggered via " + nextAgent + ")";
+            nextAgent = PARALLEL_ANALYTICAL_NODE;
+        }
 
         // Check if the chosen stage has already exceeded retry limits
         if (stageRetries.getOrDefault(nextAgent, 0) >= config.getMaxStageRetries()) {
@@ -280,13 +487,25 @@ public class SupervisorNode implements NodeAction<MultiAgentState> {
 
         List<StageMilestone> milestones = state.getMilestones();
         if (milestones != null && !milestones.isEmpty()) {
-            sb.append(milestones.stream()
-                    .map(m -> String.format("- Stage: %s | Status: %s | Modified Files: %s | Summary: %s",
-                            m.stage() != null ? m.stage().name() : "UNKNOWN",
-                            m.success() ? "SUCCESS" : "FAILED",
-                            m.touchedFiles() != null && !m.touchedFiles().isEmpty() ? String.join(", ", m.touchedFiles()) : "none",
-                            truncateTokens(m.summary(), 150)))
-                    .collect(Collectors.joining("\n")));
+            int recentThreshold = Math.max(0, milestones.size() - RECENT_MILESTONE_WINDOW);
+            List<String> lines = new ArrayList<>(milestones.size());
+            for (int i = 0; i < milestones.size(); i++) {
+                StageMilestone m = milestones.get(i);
+                String stageName = m.stage() != null ? m.stage().name() : "UNKNOWN";
+                String status = m.success() ? "SUCCESS" : "FAILED";
+                String files = m.touchedFiles() != null && !m.touchedFiles().isEmpty()
+                        ? String.join(", ", m.touchedFiles())
+                        : "none";
+                if (i < recentThreshold) {
+                    String singleLine = m.summary() != null ? m.summary().replaceAll("\\s+", " ").trim() : "";
+                    lines.add(String.format("- [Compressed] %s | %s | files=%s | %s",
+                            stageName, status, files, truncateTokens(singleLine, COMPRESSED_MILESTONE_MAX_WORDS)));
+                } else {
+                    lines.add(String.format("- Stage: %s | Status: %s | Modified Files: %s | Summary: %s",
+                            stageName, status, files, truncateTokens(m.summary(), 150)));
+                }
+            }
+            sb.append(String.join("\n", lines));
             return sb.toString();
         }
 
@@ -425,8 +644,7 @@ public class SupervisorNode implements NodeAction<MultiAgentState> {
             String contextStr = buildExecutionContext(state);
             stateBuilder.append("Current Context of Agent Execution:\n").append(contextStr).append("\n");
 
-            List<String> options = Arrays.stream(AgentStage.values())
-                    .filter(s -> s != AgentStage.PLANNING)
+            List<String> options = resolveAvailableStages(state).stream()
                     .map(Enum::name)
                     .collect(Collectors.toList());
             options.add("COMPLETE");

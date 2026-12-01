@@ -139,3 +139,9 @@ $$\text{Deterministic Rule (if verified/trivial)} \longrightarrow \mathbf{Jev\ F
 3. **`ToolExecutionCacheTest`**:
    * Verifies identical consecutive `compile_project` calls before patch application execute the shell runner only once.
    * Verifies `apply_patch` invalidates cache.
+
+---
+
+## 7. Implementation Status
+
+All four optimization pillars and verification suites (`SupervisorDeterministicRoutingTest`, `AdaptiveRemediationProfileTest`, `ToolExecutionCacheTest`, and milestone compression tests in `SupervisorContextCompressionTest`) are implemented across `AgentConfig`, `RemediationProfile`, `MultiAgentState`, `InitNode`, `SupervisorNode`, `ToolExecutionNode`, and `MultiAgentRemediationGraph`.

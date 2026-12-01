@@ -16,15 +16,25 @@ import com.cb.auditagent.service.LlmService;
 import com.cb.auditagent.service.RepositoryMemoryService;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Component
 public class ToolExecutionNode implements NodeAction<RemediationState> {
     private static final Logger logger = LoggerFactory.getLogger(ToolExecutionNode.class);
+    private static final int MAX_CACHE_ENTRIES = 1000;
+    private static final Set<String> CACHEABLE_READ_ONLY_TOOLS = Set.of(
+            "compile_project",
+            "run_linter",
+            "run_static_analysis"
+    );
 
     private final AgentConfig agentConfig;
     private final ConversationMemoryService memoryService;
     private final LlmService llmService;
     private final RepositoryMemoryService repositoryMemoryService;
+    private final Map<String, String> toolOutputCache = new ConcurrentHashMap<>();
+    private final Map<String, AtomicLong> workspaceRevisions = new ConcurrentHashMap<>();
 
     public ToolExecutionNode(AgentConfig agentConfig,
             ConversationMemoryService memoryService,
@@ -71,6 +81,7 @@ public class ToolExecutionNode implements NodeAction<RemediationState> {
         boolean rescanPassed = state.isRescanPassed();
         boolean testsPassed = state.isTestsPassed();
         boolean testsAttempted = state.isTestsAttempted();
+        long currentRevision = resolveEffectiveRevision(repoPath, state.getWorkspaceRevision());
 
         for (ToolExecutionRequest toolRequest : toolRequests) {
             String toolName = toolRequest.name();
@@ -86,7 +97,7 @@ public class ToolExecutionNode implements NodeAction<RemediationState> {
             long toolStarted = System.currentTimeMillis();
             String idempotencyKey = llmService.sha256(toolName + "\n" + Optional.ofNullable(toolArgs).orElse("{}"));
 
-            String toolResult = llmService.executeToolCall(toolName, toolArgs, repoPath, state.getVulnerability());
+            String toolResult = executeOrReturnCached(toolName, toolArgs, repoPath, state.getVulnerability(), currentRevision);
             long toolDuration = System.currentTimeMillis() - toolStarted;
             String resultStatus = llmService.isSuccessfulToolResult(toolName, toolResult) ? "SUCCESS" : "FAILURE";
 
@@ -101,6 +112,7 @@ public class ToolExecutionNode implements NodeAction<RemediationState> {
                     rescanPassed = false;
                     testsPassed = false;
                     testsAttempted = false;
+                    currentRevision = bumpWorkspaceRevisionAndInvalidate(repoPath);
                     llmService.persistRunChange(runId, toolArgs, toolResult);
                 } else {
                     String kbMemory = repositoryMemoryService != null
@@ -117,6 +129,7 @@ public class ToolExecutionNode implements NodeAction<RemediationState> {
                 patchApplied = false;
                 compilePassed = false;
                 rescanPassed = false;
+                currentRevision = bumpWorkspaceRevisionAndInvalidate(repoPath);
             } else if ("compile_project".equals(toolName)) {
                 boolean compileSkipped = toolResult.startsWith("BUILD SKIPPED");
                 compilePassed = toolResult.startsWith("BUILD SUCCESS") || compileSkipped;
@@ -180,7 +193,75 @@ public class ToolExecutionNode implements NodeAction<RemediationState> {
         updates.put("testsPassed", testsPassed);
         updates.put("testsAttempted", testsAttempted);
         updates.put("trajectory", trajectory);
+        updates.put("workspaceRevision", String.valueOf(currentRevision));
 
         return updates;
+    }
+
+    private String executeOrReturnCached(
+            String toolName,
+            String toolArgs,
+            String repoPath,
+            com.cb.auditagent.domain.Vulnerability vulnerability,
+            long revision) {
+        if (!agentConfig.isToolCacheEnabled() || !CACHEABLE_READ_ONLY_TOOLS.contains(toolName)) {
+            return llmService.executeToolCall(toolName, toolArgs, repoPath, vulnerability);
+        }
+
+        String cacheKey = buildCacheKey(toolName, repoPath, revision);
+        String cached = toolOutputCache.get(cacheKey);
+        if (cached != null) {
+            logger.info("ToolExecutionNode cache HIT for key '{}'", cacheKey);
+            return cached;
+        }
+
+        String result = llmService.executeToolCall(toolName, toolArgs, repoPath, vulnerability);
+        if (result != null && !result.startsWith("ERROR executing tool")) {
+            if (toolOutputCache.size() >= MAX_CACHE_ENTRIES) {
+                toolOutputCache.clear();
+            }
+            toolOutputCache.put(cacheKey, result);
+        }
+        return result;
+    }
+
+    private long resolveEffectiveRevision(String repoPath, String stateRevision) {
+        String repoKey = normalizeRepoKey(repoPath);
+        long counterRev = workspaceRevisions.computeIfAbsent(repoKey, k -> new AtomicLong(0)).get();
+        long parsedStateRev = 0L;
+        if (stateRevision != null && !stateRevision.isBlank()) {
+            try {
+                parsedStateRev = Long.parseLong(stateRevision.trim());
+            } catch (NumberFormatException ignored) {
+                parsedStateRev = 0L;
+            }
+        }
+        return Math.max(counterRev, parsedStateRev);
+    }
+
+    private long bumpWorkspaceRevisionAndInvalidate(String repoPath) {
+        String repoKey = normalizeRepoKey(repoPath);
+        invalidateRepoCache(repoKey);
+        return workspaceRevisions.computeIfAbsent(repoKey, k -> new AtomicLong(0)).incrementAndGet();
+    }
+
+    public void invalidateRepoCache(String repoPath) {
+        String repoKey = normalizeRepoKey(repoPath);
+        String repoSegment = ":" + repoKey + ":";
+        toolOutputCache.keySet().removeIf(key -> key.contains(repoSegment));
+        logger.debug("Invalidated tool execution cache for repo '{}'", repoKey);
+    }
+
+    public void clearCache() {
+        toolOutputCache.clear();
+        workspaceRevisions.clear();
+    }
+
+    public static String buildCacheKey(String toolName, String repoPath, long revision) {
+        return toolName + ":" + normalizeRepoKey(repoPath) + ":" + revision;
+    }
+
+    private static String normalizeRepoKey(String repoPath) {
+        return repoPath != null ? repoPath : "";
     }
 }

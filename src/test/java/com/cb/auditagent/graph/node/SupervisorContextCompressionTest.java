@@ -146,4 +146,25 @@ class SupervisorContextCompressionTest {
         assertTrue(context.contains("DISCOVERY output: Found vulnerable SQL query"));
         assertTrue(context.contains("SECURITY output: Semgrep rule detected"));
     }
+
+    @Test
+    void testDynamicMilestoneCompressionCompressesMilestonesOlderThanThreeHops() {
+        List<StageMilestone> milestones = List.of(
+                new StageMilestone(AgentStage.PLANNING, true, "Generated 16 stage plan with extra details word1 word2 word3 word4 word5 word6 word7 word8 word9 word10 word11 word12 word13 word14 word15 word16 word17 word18 word19 word20", List.of()),
+                new StageMilestone(AgentStage.DISCOVERY, true, "Discovered dependencies", List.of("pom.xml")),
+                new StageMilestone(AgentStage.SECURITY, true, "Security analysis passed", List.of("App.java")),
+                new StageMilestone(AgentStage.DATA_FLOW, true, "Data flow traced", List.of("App.java")),
+                new StageMilestone(AgentStage.ROOT_CAUSE, true, "Root cause fixed", List.of("App.java"))
+        );
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("milestones", milestones);
+        String context = supervisorNode.buildExecutionContext(new MultiAgentState(data));
+
+        assertTrue(context.contains("- [Compressed] PLANNING | SUCCESS"));
+        assertTrue(context.contains("- [Compressed] DISCOVERY | SUCCESS"));
+        assertTrue(context.contains("- Stage: SECURITY | Status: SUCCESS"));
+        assertTrue(context.contains("- Stage: DATA_FLOW | Status: SUCCESS"));
+        assertTrue(context.contains("- Stage: ROOT_CAUSE | Status: SUCCESS"));
+    }
 }

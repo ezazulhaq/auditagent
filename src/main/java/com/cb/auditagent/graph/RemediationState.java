@@ -125,4 +125,9 @@ public class RemediationState extends AgentState {
     public int getRootCauseNudgeCount() {
         return this.<Integer>value("rootCauseNudgeCount").orElse(0);
     }
+
+    public String getWorkspaceRevision() {
+        Object val = data().get("workspaceRevision");
+        return val != null ? val.toString() : null;
+    }
 }
