@@ -155,4 +155,49 @@ class RemediationWorkflowBatchTest {
                 && e.contains("\"completed\":1")
                 && e.contains("\"failed\":1")));
     }
+
+    @Test
+    void deliversAllConcurrentApprovalPreviewsWithoutDroppingBatchEvents() throws Exception {
+        agentConfig.setBatchConcurrency(3);
+        when(validateAccessNode.apply(any())).thenAnswer(inv -> ((WorkflowState) inv.getArgument(0)).data());
+
+        List<String> vulnIds = List.of("VULN-1", "VULN-2", "VULN-3");
+        for (String vid : vulnIds) {
+            when(cloneWorkspaceNode.apply(argThat(s -> s != null && vid.equals(s.getVulnerabilityId()))))
+                    .thenAnswer(inv -> {
+                        WorkflowState s = inv.getArgument(0);
+                        Map<String, Object> data = new HashMap<>(s.data());
+                        data.put("runId", "run-" + vid);
+                        return data;
+                    });
+            ApprovalPreview preview = new ApprovalPreview("run-" + vid, vid, "owner/repo", "main",
+                    "base-sha", "branch-" + vid, List.of("File.java"), "diff --git ...",
+                    Map.of("BUILD", "PASS"), "summary", "digest-" + vid);
+            when(approvalReadyNode.apply(argThat(s -> s != null && vid.equals(s.getVulnerabilityId()))))
+                    .thenAnswer(inv -> {
+                        WorkflowState s = inv.getArgument(0);
+                        Map<String, Object> data = new HashMap<>(s.data());
+                        data.put("approvalPreview", preview);
+                        data.put("workflowMessage", "Remediation verified.");
+                        return data;
+                    });
+        }
+
+        List<String> events = service.analyzeBatch(user, "thread-1", 100L, "main", vulnIds)
+                .collectList()
+                .block();
+
+        assertNotNull(events);
+        for (String vid : vulnIds) {
+            assertTrue(events.stream().anyMatch(e -> e.contains("\"vulnId\":\"" + vid + "\"")
+                    && e.contains("\"type\":\"approval_ready\"")),
+                    "Missing approval_ready SSE event for " + vid);
+            assertTrue(events.stream().anyMatch(e -> e.contains("\"vulnId\":\"" + vid + "\"")
+                    && e.contains("\"type\":\"analysis_complete\"")),
+                    "Missing analysis_complete SSE event for " + vid);
+        }
+        assertTrue(events.stream().anyMatch(e -> e.contains("\"type\":\"batch_complete\"")
+                && e.contains("\"completed\":3")
+                && e.contains("\"failed\":0")));
+    }
 }

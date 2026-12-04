@@ -15,12 +15,14 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 @Service
 public class RemediationWorkflowService {
@@ -41,6 +43,7 @@ public class RemediationWorkflowService {
     private final com.cb.auditagent.config.AgentConfig agentConfig;
     private final TaskProducerService taskProducerService;
     private final EventBroadcastService eventBroadcastService;
+    private final PatchBundleService patchBundleService;
 
     public RemediationWorkflowService(
             DatabaseService database,
@@ -55,7 +58,7 @@ public class RemediationWorkflowService {
             RepositoryAccessService repositoryAccess,
             ReporterService reporter) {
         this(database, sourceControl, pullRequests, github, auth, llm, objectMapper, redactor,
-                workflowGraph, repositoryAccess, reporter, new com.cb.auditagent.config.AgentConfig(), null, null);
+                workflowGraph, repositoryAccess, reporter, new com.cb.auditagent.config.AgentConfig(), null, null, null);
     }
 
     public RemediationWorkflowService(
@@ -72,7 +75,26 @@ public class RemediationWorkflowService {
             ReporterService reporter,
             com.cb.auditagent.config.AgentConfig agentConfig) {
         this(database, sourceControl, pullRequests, github, auth, llm, objectMapper, redactor,
-                workflowGraph, repositoryAccess, reporter, agentConfig, null, null);
+                workflowGraph, repositoryAccess, reporter, agentConfig, null, null, null);
+    }
+
+    public RemediationWorkflowService(
+            DatabaseService database,
+            SourceControlProvider sourceControl,
+            PullRequestProvider pullRequests,
+            GitHubApiClient github,
+            GitHubAuthService auth,
+            LlmService llm,
+            ObjectMapper objectMapper,
+            MemoryRedactor redactor,
+            RemediationWorkflowGraph workflowGraph,
+            RepositoryAccessService repositoryAccess,
+            ReporterService reporter,
+            com.cb.auditagent.config.AgentConfig agentConfig,
+            TaskProducerService taskProducerService,
+            EventBroadcastService eventBroadcastService) {
+        this(database, sourceControl, pullRequests, github, auth, llm, objectMapper, redactor,
+                workflowGraph, repositoryAccess, reporter, agentConfig, taskProducerService, eventBroadcastService, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -90,7 +112,8 @@ public class RemediationWorkflowService {
             ReporterService reporter,
             com.cb.auditagent.config.AgentConfig agentConfig,
             @org.springframework.beans.factory.annotation.Autowired(required = false) TaskProducerService taskProducerService,
-            @org.springframework.beans.factory.annotation.Autowired(required = false) EventBroadcastService eventBroadcastService) {
+            @org.springframework.beans.factory.annotation.Autowired(required = false) EventBroadcastService eventBroadcastService,
+            @org.springframework.beans.factory.annotation.Autowired(required = false) PatchBundleService patchBundleService) {
         this.database = database;
         this.sourceControl = sourceControl;
         this.pullRequests = pullRequests;
@@ -105,6 +128,7 @@ public class RemediationWorkflowService {
         this.agentConfig = agentConfig;
         this.taskProducerService = taskProducerService;
         this.eventBroadcastService = eventBroadcastService;
+        this.patchBundleService = patchBundleService;
     }
 
     public Flux<String> analyze(AuthenticatedUser user, String threadId, long repositoryId,
@@ -535,7 +559,10 @@ public class RemediationWorkflowService {
                 completeEvent.put("message", batchMsg);
                 recordNotification(user.userId(), failedCount.get() > 0 ? "warning" : "success", batchMsg);
                 emit(sink, completeEvent);
-                sink.tryEmitComplete();
+                keepAliveTimer.cancel();
+                synchronized (sink) {
+                    sink.tryEmitComplete();
+                }
             } catch (Exception e) {
                 LlmErrorClassifier.ClassifiedError classified = LlmErrorClassifier.classify(e);
                 logger.error("Batch remediation failed: {}", classified.userMessage());
@@ -545,7 +572,10 @@ public class RemediationWorkflowService {
                         "errorCode", classified.errorCode(),
                         "requiresLlmConfig", classified.requiresLlmConfig(),
                         "message", "Batch remediation failed: " + classified.userMessage()));
-                sink.tryEmitComplete();
+                keepAliveTimer.cancel();
+                synchronized (sink) {
+                    sink.tryEmitComplete();
+                }
             } finally {
                 keepAliveTimer.cancel();
             }
@@ -891,93 +921,128 @@ public class RemediationWorkflowService {
             }
         }
         Path workspace = Path.of(publication.workspacePath());
-        List<String> pendingFiles = sourceControl.changedFiles(workspace);
-        boolean touchesWorkflows = pendingFiles.stream()
-                .anyMatch(f -> f.replace('\\', '/').startsWith(".github/workflows/"));
-        if (touchesWorkflows && !github.installationHasWorkflowPermission(publication.installationId())) {
-            throw new SecurityException("Remediation touches GitHub Actions workflow files (.github/workflows/), which requires the GitHub App to have 'Workflows: Read and write' permission. Please grant 'Workflows: Read and write' permission in your GitHub App settings (Developer settings -> GitHub Apps -> Permissions & events -> Repository permissions -> Workflows) and accept the updated permissions for this repository.");
-        }
-        if (publication.commitSha() != null) {
-            if (!publication.commitSha().equalsIgnoreCase(sourceControl.workspaceHead(workspace))
-                    || !pendingFiles.isEmpty()) {
-                conflictRun(run, "WORKSPACE_CHANGED", "The approved publication workspace changed");
-                throw new IllegalStateException("Publication workspace changed after approval");
-            }
-        } else if (!pendingFiles.isEmpty()) {
-            Map<String, String> currentHashes = sourceControl.changedFileHashes(workspace);
-            String currentDigest = approvalDigest(run, publication, currentHashes,
-                    database.getVerificationEvidence(run.runId()));
-            if (!currentDigest.equals(publication.approvalDigest())) {
-                conflictRun(run, "APPROVAL_STALE", "The approved file hashes changed before publication");
-                throw new IllegalStateException("Approved files changed before publication");
-            }
-        }
-        database.updateAgentRun(run.runId(), AgentPhase.COMMITTING, AgentRunStatus.PUBLISHING,
-                run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(), run.rescanPassed(),
-                run.testsPassed(), run.checkpointJson(), run.finalSummary(), null, null);
-        emit(sink, Map.of("type", "publish_progress", "runId", run.runId(), "phase", "COMMITTING",
-                "message", "Creating the approved bot commit..."));
-        AtomicReference<RunPublicationRecord> checkpointed = new AtomicReference<>(publication);
+        Path ephemeralWorkspace = null;
+        boolean reconstructedFromBundle = false;
         try {
-            Vulnerability vulnerability = database.getVulnerabilityById(run.vulnerabilityId())
-                    .orElseThrow(() -> new IllegalStateException("Run finding no longer exists"));
-            String summary = prSummary(run.runId(), vulnerability);
-            PublishResult result = pullRequests.publish(repository, workspace,
-                    publication.baseBranch(), publication.branchName(), installationToken, user.login(),
-                    run.runId(), vulnerability, summary, checkpoint -> {
-                        RunPublicationRecord current = checkpointed.get();
-                        String pushStatus = "PUSHED".equals(checkpoint.phase()) ? "PUSHED" : current.pushStatus();
-                        RunPublicationRecord saved = copyPublication(current, current.approvalDigest(),
-                                current.approvedBy(), current.approvedAt(), checkpoint.commitSha(), pushStatus,
-                                current.pullRequestNumber(), current.pullRequestUrl(), current.pullRequestState(),
-                                null);
-                        database.saveRunPublication(saved);
-                        checkpointed.set(saved);
-                        AgentPhase phase = "COMMITTED".equals(checkpoint.phase()) ? AgentPhase.PUSHING
-                                : "PUSHED".equals(checkpoint.phase()) ? AgentPhase.CREATING_PR : AgentPhase.TRACKING_PR;
-                        database.updateAgentRun(run.runId(), phase, AgentRunStatus.PUBLISHING,
-                                run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(),
-                                run.rescanPassed(), run.testsPassed(), run.checkpointJson(), run.finalSummary(), null,
-                                null);
-                        emit(sink, Map.of("type", "publish_progress", "runId", run.runId(), "phase", phase.name(),
-                                "message",
-                                "COMMITTED".equals(checkpoint.phase())
-                                        ? "Approved commit created; pushing bot branch..."
-                                        : "PUSHED".equals(checkpoint.phase())
-                                                ? "Bot branch pushed; creating pull request..."
-                                                : "Pull request created; finalizing durable state..."));
-                    });
-            publication = checkpointed.get();
-            RunPublicationRecord completed = copyPublication(publication, publication.approvalDigest(),
-                    publication.approvedBy(), publication.approvedAt(), result.commitSha(), "PUSHED",
-                    result.pullRequestNumber(), result.pullRequestUrl(), "OPEN", null);
-            database.saveRunPublication(completed);
-            database.updateAgentRun(run.runId(), AgentPhase.TRACKING_PR, AgentRunStatus.PR_OPEN,
+            if (!Files.isDirectory(workspace.resolve(".git"))) {
+                if (patchBundleService != null) {
+                    Optional<PatchBundle> bundleOpt = patchBundleService.getPatchBundle(run.runId());
+                    if (bundleOpt.isPresent()) {
+                        String ephemeralKey = "pub-" + run.runId() + "-" + UUID.randomUUID().toString().substring(0, 8);
+                        logger.info("Stateless retry reconstruction: cloning workspace at baseSha [{}] with key [{}]",
+                                publication.baseSha(), ephemeralKey);
+                        ephemeralWorkspace = sourceControl.cloneAtCommit(
+                                repository,
+                                publication.baseBranch(),
+                                publication.baseSha(),
+                                installationToken,
+                                ephemeralKey);
+                        patchBundleService.applyBundleToWorkspace(ephemeralWorkspace, bundleOpt.get());
+                        workspace = ephemeralWorkspace;
+                        reconstructedFromBundle = true;
+                    } else if (!Files.isDirectory(workspace)) {
+                        throw new IllegalStateException("Workspace directory does not exist (" + workspace
+                                + ") and no remote patch bundle found for run " + run.runId());
+                    }
+                } else if (!Files.isDirectory(workspace)) {
+                    throw new IllegalStateException("Workspace directory does not exist: " + workspace);
+                }
+            }
+
+            List<String> pendingFiles = sourceControl.changedFiles(workspace);
+            boolean touchesWorkflows = pendingFiles.stream()
+                    .anyMatch(f -> f.replace('\\', '/').startsWith(".github/workflows/"));
+            if (touchesWorkflows && !github.installationHasWorkflowPermission(publication.installationId())) {
+                throw new SecurityException("Remediation touches GitHub Actions workflow files (.github/workflows/), which requires the GitHub App to have 'Workflows: Read and write' permission. Please grant 'Workflows: Read and write' permission in your GitHub App settings (Developer settings -> GitHub Apps -> Permissions & events -> Repository permissions -> Workflows) and accept the updated permissions for this repository.");
+            }
+            if (!reconstructedFromBundle && publication.commitSha() != null) {
+                if (!publication.commitSha().equalsIgnoreCase(sourceControl.workspaceHead(workspace))
+                        || !pendingFiles.isEmpty()) {
+                    conflictRun(run, "WORKSPACE_CHANGED", "The approved publication workspace changed");
+                    throw new IllegalStateException("Publication workspace changed after approval");
+                }
+            } else if (!pendingFiles.isEmpty()) {
+                Map<String, String> currentHashes = sourceControl.changedFileHashes(workspace);
+                Map<String, String> verification = database.getVerificationEvidence(run.runId());
+                String currentDigest = approvalDigest(run, publication, currentHashes, verification);
+                String legacyPipeDigest = pipeApprovalDigest(run, publication, currentHashes, verification);
+                if (!currentDigest.equals(publication.approvalDigest())
+                        && !legacyPipeDigest.equals(publication.approvalDigest())) {
+                    conflictRun(run, "APPROVAL_STALE", "The approved file hashes changed before publication");
+                    throw new IllegalStateException("Approved files changed before publication");
+                }
+            }
+            database.updateAgentRun(run.runId(), AgentPhase.COMMITTING, AgentRunStatus.PUBLISHING,
                     run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(), run.rescanPassed(),
                     run.testsPassed(), run.checkpointJson(), run.finalSummary(), null, null);
-            vulnerability.setStatus(VulnerabilityStatus.PR_OPEN);
-            database.updateVulnerabilityStatus(vulnerability.getId(), vulnerability.getStatus(),
-                    vulnerability.getProposedFix());
-            refreshReport(publication.reportKey(), repository);
-            safeCleanup(Path.of(publication.workspacePath()));
-            emit(sink, Map.of("type", "pr_created", "runId", run.runId(), "runStatus", "PR_OPEN",
-                    "branchName", result.branchName(), "commitSha", result.commitSha(),
-                    "pullRequestNumber", result.pullRequestNumber(), "pullRequestUrl", result.pullRequestUrl(),
-                    "message", "Pull request created. The finding will be marked FIXED only after merge."));
-        } catch (Exception e) {
-            publication = checkpointed.get();
-            String failedStatus = "PUSHED".equals(publication.pushStatus()) ? "PUSHED" : "FAILED";
-            RunPublicationRecord failed = copyPublication(publication, publication.approvalDigest(),
-                    publication.approvedBy(), publication.approvedAt(), publication.commitSha(), failedStatus,
-                    publication.pullRequestNumber(), publication.pullRequestUrl(), publication.pullRequestState(),
-                    safeMessage(e));
-            database.saveRunPublication(failed);
-            AgentPhase failedPhase = "PUSHED".equals(failedStatus) ? AgentPhase.CREATING_PR
-                    : publication.commitSha() == null ? AgentPhase.COMMITTING : AgentPhase.PUSHING;
-            database.updateAgentRun(run.runId(), failedPhase, AgentRunStatus.PUBLISH_FAILED,
-                    run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(), run.rescanPassed(),
-                    run.testsPassed(), run.checkpointJson(), run.finalSummary(), "PUBLISH_FAILED", safeMessage(e));
-            throw e;
+            emit(sink, Map.of("type", "publish_progress", "runId", run.runId(), "phase", "COMMITTING",
+                    "message", "Creating the approved bot commit..."));
+            AtomicReference<RunPublicationRecord> checkpointed = new AtomicReference<>(publication);
+            try {
+                Vulnerability vulnerability = database.getVulnerabilityById(run.vulnerabilityId())
+                        .orElseThrow(() -> new IllegalStateException("Run finding no longer exists"));
+                String summary = prSummary(run.runId(), vulnerability);
+                PublishResult result = pullRequests.publish(repository, workspace,
+                        publication.baseBranch(), publication.branchName(), installationToken, user.login(),
+                        run.runId(), vulnerability, summary, checkpoint -> {
+                            RunPublicationRecord current = checkpointed.get();
+                            String pushStatus = "PUSHED".equals(checkpoint.phase()) ? "PUSHED" : current.pushStatus();
+                            RunPublicationRecord saved = copyPublication(current, current.approvalDigest(),
+                                    current.approvedBy(), current.approvedAt(), checkpoint.commitSha(), pushStatus,
+                                    current.pullRequestNumber(), current.pullRequestUrl(), current.pullRequestState(),
+                                    null);
+                            database.saveRunPublication(saved);
+                            checkpointed.set(saved);
+                            AgentPhase phase = "COMMITTED".equals(checkpoint.phase()) ? AgentPhase.PUSHING
+                                    : "PUSHED".equals(checkpoint.phase()) ? AgentPhase.CREATING_PR : AgentPhase.TRACKING_PR;
+                            database.updateAgentRun(run.runId(), phase, AgentRunStatus.PUBLISHING,
+                                    run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(),
+                                    run.rescanPassed(), run.testsPassed(), run.checkpointJson(), run.finalSummary(), null,
+                                    null);
+                            emit(sink, Map.of("type", "publish_progress", "runId", run.runId(), "phase", phase.name(),
+                                    "message",
+                                    "COMMITTED".equals(checkpoint.phase())
+                                            ? "Approved commit created; pushing bot branch..."
+                                            : "PUSHED".equals(checkpoint.phase())
+                                                    ? "Bot branch pushed; creating pull request..."
+                                                    : "Pull request created; finalizing durable state..."));
+                        });
+                publication = checkpointed.get();
+                RunPublicationRecord completed = copyPublication(publication, publication.approvalDigest(),
+                        publication.approvedBy(), publication.approvedAt(), result.commitSha(), "PUSHED",
+                        result.pullRequestNumber(), result.pullRequestUrl(), "OPEN", null);
+                database.saveRunPublication(completed);
+                database.updateAgentRun(run.runId(), AgentPhase.TRACKING_PR, AgentRunStatus.PR_OPEN,
+                        run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(), run.rescanPassed(),
+                        run.testsPassed(), run.checkpointJson(), run.finalSummary(), null, null);
+                vulnerability.setStatus(VulnerabilityStatus.PR_OPEN);
+                database.updateVulnerabilityStatus(vulnerability.getId(), vulnerability.getStatus(),
+                        vulnerability.getProposedFix());
+                refreshReport(publication.reportKey(), repository);
+                safeCleanup(Path.of(publication.workspacePath()));
+                emit(sink, Map.of("type", "pr_created", "runId", run.runId(), "runStatus", "PR_OPEN",
+                        "branchName", result.branchName(), "commitSha", result.commitSha(),
+                        "pullRequestNumber", result.pullRequestNumber(), "pullRequestUrl", result.pullRequestUrl(),
+                        "message", "Pull request created. The finding will be marked FIXED only after merge."));
+            } catch (Exception e) {
+                publication = checkpointed.get();
+                String failedStatus = "PUSHED".equals(publication.pushStatus()) ? "PUSHED" : "FAILED";
+                RunPublicationRecord failed = copyPublication(publication, publication.approvalDigest(),
+                        publication.approvedBy(), publication.approvedAt(), publication.commitSha(), failedStatus,
+                        publication.pullRequestNumber(), publication.pullRequestUrl(), publication.pullRequestState(),
+                        safeMessage(e));
+                database.saveRunPublication(failed);
+                AgentPhase failedPhase = "PUSHED".equals(failedStatus) ? AgentPhase.CREATING_PR
+                        : publication.commitSha() == null ? AgentPhase.COMMITTING : AgentPhase.PUSHING;
+                database.updateAgentRun(run.runId(), failedPhase, AgentRunStatus.PUBLISH_FAILED,
+                        run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(), run.rescanPassed(),
+                        run.testsPassed(), run.checkpointJson(), run.finalSummary(), "PUBLISH_FAILED", safeMessage(e));
+                throw e;
+            }
+        } finally {
+            if (ephemeralWorkspace != null) {
+                safeCleanup(ephemeralWorkspace);
+            }
         }
     }
 
@@ -988,26 +1053,80 @@ public class RemediationWorkflowService {
         RunPublicationRecord publication = requirePublication(runId);
         ManagedRepository repository = repositoryAccess.requireRepository(publication.repositoryId());
         Path workspace = Path.of(publication.workspacePath());
-        List<String> files = sourceControl.changedFiles(workspace);
-        if (files.isEmpty()) {
-            database.updateAgentRun(run.runId(), AgentPhase.FAILED, AgentRunStatus.FAILED,
-                    run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(), run.rescanPassed(),
-                    run.testsPassed(), run.checkpointJson(), run.finalSummary(), "ZERO_DIFF",
-                    "Verified run has no changed files to approve.");
-            throw new IllegalStateException("Verified run has no changed files to approve. Run marked as FAILED.");
+        Map<String, String> verification = database.getVerificationEvidence(runId);
+
+        List<String> files;
+        String diff;
+        Map<String, String> hashes;
+        String summary = Optional.ofNullable(run.finalSummary())
+                .filter(s -> !s.isBlank())
+                .orElse("Verified security remediation");
+
+        Optional<PatchBundle> bundleOpt = Optional.empty();
+        boolean useLocalWorkspace = Files.isDirectory(workspace)
+                && (Files.isDirectory(workspace.resolve(".git")) || patchBundleService == null);
+        if (!useLocalWorkspace && patchBundleService != null) {
+            bundleOpt = patchBundleService.getPatchBundle(runId);
+            if (bundleOpt.isEmpty() && Files.isDirectory(workspace)) {
+                useLocalWorkspace = true;
+            }
         }
-        String diff = sourceControl.workspaceDiff(workspace);
+
+        if (useLocalWorkspace) {
+            files = sourceControl.changedFiles(workspace);
+            if (files.isEmpty()) {
+                failZeroDiff(run);
+            }
+            diff = sourceControl.workspaceDiff(workspace);
+            hashes = sourceControl.changedFileHashes(workspace);
+        } else if (bundleOpt.isPresent()) {
+            PatchBundle bundle = bundleOpt.get();
+            files = bundle.changedFiles() != null ? bundle.changedFiles() : List.of();
+            if (files.isEmpty()) {
+                failZeroDiff(run);
+            }
+            diff = bundle.unifiedDiff() != null ? bundle.unifiedDiff() : "";
+            hashes = bundle.fileHashes() != null ? bundle.fileHashes() : Map.of();
+            if (run.finalSummary() == null || run.finalSummary().isBlank()) {
+                summary = Optional.ofNullable(bundle.summary())
+                        .filter(s -> !s.isBlank())
+                        .orElse("Verified security remediation");
+            }
+        } else {
+            throw new IllegalStateException(patchBundleService != null
+                    ? "Remediation workspace is no longer available and no patch bundle was found for run " + runId
+                    : "Remediation workspace is no longer available for run " + runId);
+        }
+
         if (diff.length() > MAX_DIFF_CHARS)
             diff = diff.substring(0, MAX_DIFF_CHARS) + "\n... [diff truncated]";
-        Map<String, String> verification = database.getVerificationEvidence(runId);
-        Map<String, String> hashes = sourceControl.changedFileHashes(workspace);
-        String digest = approvalDigest(run, publication, hashes, verification);
+        String digest = (!persist && publication.approvalDigest() != null && !publication.approvalDigest().isBlank())
+                ? publication.approvalDigest()
+                : approvalDigest(run, publication, hashes, verification);
         if (persist)
             database.saveRunPublication(copyPublication(publication, digest, null, null,
                     null, publication.pushStatus(), null, null, null, null));
         return new ApprovalPreview(runId, run.vulnerabilityId(), repository.fullName(), publication.baseBranch(),
                 publication.baseSha(), publication.branchName(), files, diff, verification,
-                Optional.ofNullable(run.finalSummary()).orElse("Verified security remediation"), digest);
+                summary, digest);
+    }
+
+    private void failZeroDiff(AgentRunRecord run) {
+        database.updateAgentRun(run.runId(), AgentPhase.FAILED, AgentRunStatus.FAILED,
+                run.iteration(), run.retryCount(), run.patchApplied(), run.compilePassed(), run.rescanPassed(),
+                run.testsPassed(), run.checkpointJson(), run.finalSummary(), "ZERO_DIFF",
+                "Verified run has no changed files to approve.");
+        throw new IllegalStateException("Verified run has no changed files to approve. Run marked as FAILED.");
+    }
+
+    private String pipeApprovalDigest(AgentRunRecord run, RunPublicationRecord pub, Map<String, String> hashes,
+            Map<String, String> verify) {
+        String data = run.vulnerabilityId() + "|" + pub.baseSha() + "|" + pub.branchName() + "|"
+                + hashes.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).sorted()
+                        .collect(Collectors.joining(","))
+                + "|" + verify.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).sorted()
+                        .collect(Collectors.joining(","));
+        return sha256(data);
     }
 
     private AgentRunRecord requireOwnedRun(AuthenticatedUser user, String runId) {
@@ -1095,10 +1214,14 @@ public class RemediationWorkflowService {
     }
 
     private void emit(Sinks.Many<String> sink, Map<String, ?> event) {
+        String payload;
         try {
-            sink.tryEmitNext(objectMapper.writeValueAsString(event));
+            payload = objectMapper.writeValueAsString(event);
         } catch (Exception e) {
-            sink.tryEmitNext("{\"type\":\"status\",\"message\":\"Event serialization failed\"}");
+            payload = "{\"type\":\"status\",\"message\":\"Event serialization failed\"}";
+        }
+        synchronized (sink) {
+            sink.tryEmitNext(payload);
         }
     }
 

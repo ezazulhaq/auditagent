@@ -222,6 +222,14 @@ Use the latest scan and restore/discard the existing run as appropriate.
 
 **Remedy:** choose **Retry publishing**. Checkpoints reuse the commit and existing-PR lookup. Do not approve again or manually repeat API calls unless reconciling carefully.
 
+## Approval preview fails with "Could not inspect remediation workspace"
+
+**Cause:** When `auditagent.agent.stateless-workspaces: true`, `ApprovalReadyNode` uploads a `PatchBundle` and deletes the local clone immediately after verification. Any subsequent `GET /api/runs/{runId}/approval-preview` request (for example after session restore, page refresh, or reviewing remaining findings from a group analysis still in `AWAITING_APPROVAL`) failed if `RemediationWorkflowService.buildApprovalPreview()` tried to inspect the deleted local directory instead of reading the persisted `PatchBundle`.
+
+**Check:** `agent_runs` status (`AWAITING_APPROVAL`), `run_publications.workspace_path`, and `runs/{runId}/patch-bundle.json` in Supabase Storage or local artifact fallback.
+
+**Remedy:** `RemediationWorkflowService.buildApprovalPreview()` falls back to `PatchBundleService.getPatchBundle(runId)` whenever the local `.git` workspace is unavailable, and `ApprovalReadyNode` retains the local workspace if `PatchBundle` persistence fails.
+
 ## Pull request merged but UI still says open
 
 **Cause:** webhook missing/invalid/delayed.

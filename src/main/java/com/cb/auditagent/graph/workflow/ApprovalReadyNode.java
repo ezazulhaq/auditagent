@@ -180,6 +180,7 @@ public class ApprovalReadyNode implements NodeAction<WorkflowState> {
                 run.rescanPassed(),
                 run.testsPassed(), run.checkpointJson(), run.finalSummary(), null, null);
 
+        boolean bundlePersisted = false;
         if (patchBundleService != null) {
             try {
                 patchBundleService.createAndUploadBundle(
@@ -191,18 +192,21 @@ public class ApprovalReadyNode implements NodeAction<WorkflowState> {
                         publication.branchName(),
                         workspace,
                         run.finalSummary());
+                bundlePersisted = true;
             } catch (Exception e) {
                 logger.warn("Failed to create/upload patch bundle for run [{}]: {}", runId, e.getMessage());
             }
         }
 
-        if (agentConfig.isStatelessWorkspaces()) {
+        if (agentConfig.isStatelessWorkspaces() && bundlePersisted) {
             try {
                 sourceControl.cleanupWorkspace(workspace);
                 logger.info("Stateless workspaces enabled: cleaned up local workspace [{}] for run [{}]", workspace, runId);
             } catch (Exception e) {
                 logger.warn("Failed to clean up workspace [{}] for run [{}]: {}", workspace, runId, e.getMessage());
             }
+        } else if (agentConfig.isStatelessWorkspaces()) {
+            logger.warn("Skipping stateless workspace cleanup for run [{}] because patch bundle was not persisted", runId);
         }
 
         updates.put("workflowMessage", "Remediation verified. Awaiting human approval.");
