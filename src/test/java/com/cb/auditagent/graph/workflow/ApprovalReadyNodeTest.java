@@ -1,7 +1,9 @@
 package com.cb.auditagent.graph.workflow;
 
+import com.cb.auditagent.config.AgentConfig;
 import com.cb.auditagent.domain.*;
 import com.cb.auditagent.service.DatabaseService;
+import com.cb.auditagent.service.PatchBundleService;
 import com.cb.auditagent.service.SourceControlProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -259,5 +261,69 @@ class ApprovalReadyNodeTest {
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> approvalReadyNode.apply(state));
         assertTrue(ex.getMessage().contains("PATCH_FAILED"));
         verify(database).updateVulnerabilityStatus(eq(vulnId), eq(VulnerabilityStatus.PATCH_FAILED), any());
+    }
+
+    @Test
+    @DisplayName("When statelessWorkspaces is enabled and PatchBundle succeeds, cleans up local workspace")
+    void whenStatelessWorkspacesAndBundlePersisted_cleansUpWorkspace() throws Exception {
+        PatchBundleService patchBundleService = mock(PatchBundleService.class);
+        AgentConfig statelessConfig = new AgentConfig();
+        statelessConfig.setStatelessWorkspaces(true);
+        ApprovalReadyNode statelessNode = new ApprovalReadyNode(database, sourceControl, patchBundleService, statelessConfig);
+
+        AgentRunRecord run = new AgentRunRecord(runId, threadId, vulnId, "fingerprint",
+                workspacePath.toString(), AgentPhase.VERIFYING, AgentRunStatus.ACTIVE,
+                6, 0, 15, true, true, true, true, null,
+                "Verified fix", null, null, LocalDateTime.now());
+        when(database.getAgentRun(runId)).thenReturn(Optional.of(run));
+        when(sourceControl.changedFiles(workspacePath)).thenReturn(List.of("src/UserDao.java"));
+        when(sourceControl.workspaceDiff(workspacePath)).thenReturn("diff --git a/UserDao.java...");
+        when(sourceControl.changedFileHashes(workspacePath)).thenReturn(Map.of("src/UserDao.java", "abc123hash"));
+        when(database.getVerificationEvidence(runId)).thenReturn(Map.of("compile", "PASSED"));
+
+        Map<String, Object> stateData = new HashMap<>();
+        stateData.put("runId", runId);
+        stateData.put("authenticatedUser", user);
+        WorkflowState state = new WorkflowState(stateData);
+
+        statelessNode.apply(state);
+
+        verify(patchBundleService).createAndUploadBundle(
+                eq(runId), eq(vulnId), eq(42L), eq("main"), eq("base-sha"),
+                eq("auditagent/fix-123"), eq(workspacePath), eq("Verified fix"));
+        verify(sourceControl).cleanupWorkspace(workspacePath);
+    }
+
+    @Test
+    @DisplayName("When statelessWorkspaces is enabled but PatchBundle upload fails, retains local workspace")
+    void whenStatelessWorkspacesAndBundleUploadFails_retainsWorkspace() throws Exception {
+        PatchBundleService patchBundleService = mock(PatchBundleService.class);
+        doThrow(new IllegalStateException("Upload failed"))
+                .when(patchBundleService)
+                .createAndUploadBundle(any(), any(), anyLong(), any(), any(), any(), any(), any());
+
+        AgentConfig statelessConfig = new AgentConfig();
+        statelessConfig.setStatelessWorkspaces(true);
+        ApprovalReadyNode statelessNode = new ApprovalReadyNode(database, sourceControl, patchBundleService, statelessConfig);
+
+        AgentRunRecord run = new AgentRunRecord(runId, threadId, vulnId, "fingerprint",
+                workspacePath.toString(), AgentPhase.VERIFYING, AgentRunStatus.ACTIVE,
+                6, 0, 15, true, true, true, true, null,
+                "Verified fix", null, null, LocalDateTime.now());
+        when(database.getAgentRun(runId)).thenReturn(Optional.of(run));
+        when(sourceControl.changedFiles(workspacePath)).thenReturn(List.of("src/UserDao.java"));
+        when(sourceControl.workspaceDiff(workspacePath)).thenReturn("diff --git a/UserDao.java...");
+        when(sourceControl.changedFileHashes(workspacePath)).thenReturn(Map.of("src/UserDao.java", "abc123hash"));
+        when(database.getVerificationEvidence(runId)).thenReturn(Map.of("compile", "PASSED"));
+
+        Map<String, Object> stateData = new HashMap<>();
+        stateData.put("runId", runId);
+        stateData.put("authenticatedUser", user);
+        WorkflowState state = new WorkflowState(stateData);
+
+        Map<String, Object> result = statelessNode.apply(state);
+
+        assertNotNull(result.get("approvalPreview"));
+        verify(sourceControl, never()).cleanupWorkspace(workspacePath);
     }
 }

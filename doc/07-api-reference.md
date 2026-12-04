@@ -551,7 +551,9 @@ Response:
 
 If no active run exists for the vulnerability, returns `{}` or empty run mapping.
 
-### `GET /api/runs/{runId}/approval-preview` (Legacy/Debugging)
+### `GET /api/runs/{runId}/approval-preview`
+
+Returns the structured approval preview (`changedFiles`, unified `diff`, `verification` evidence, `summary`, and `approvalDigest`) for an `AWAITING_APPROVAL` run. Inspects the local managed workspace when present, and transparently reconstructs the preview from the persisted `PatchBundle` (`PatchBundleService`) when `stateless-workspaces` has deleted the local workspace.
 
 Response:
 
