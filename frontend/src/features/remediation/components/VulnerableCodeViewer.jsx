@@ -1,6 +1,5 @@
 import { useState, useEffect, memo } from 'react';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { SyntaxCode } from '../../../components/SyntaxCode';
 import { CopyButton } from '../../../components/CopyButton';
 
 /**
@@ -24,9 +23,8 @@ export const VulnerableCodeViewer = memo(function VulnerableCodeViewer({ snippet
         className="absolute right-2 top-2 z-10 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
       />
       {highlighted ? (
-        <SyntaxHighlighter
+        <SyntaxCode
           language={language?.toLowerCase() || 'javascript'}
-          style={vscDarkPlus}
           showLineNumbers={true}
           startingLineNumber={Math.max(1, lineNumber - 10)}
           wrapLines={true}
@@ -46,7 +44,7 @@ export const VulnerableCodeViewer = memo(function VulnerableCodeViewer({ snippet
           }}
         >
           {snippet}
-        </SyntaxHighlighter>
+        </SyntaxCode>
       ) : (
         <pre className="m-0 p-4 pt-8 text-xs leading-5 font-mono text-slate-300 overflow-x-auto whitespace-pre bg-[#050d18]">
           <code>{snippet}</code>

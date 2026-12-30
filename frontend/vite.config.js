@@ -38,10 +38,29 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom'],
-          markdown: ['react-markdown', 'remark-gfm', 'react-syntax-highlighter'],
-          ui: ['lucide-react']
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (
+            id.includes('/react/') ||
+            id.includes('/react-dom/') ||
+            id.includes('/scheduler/')
+          ) {
+            return 'vendor';
+          }
+          if (id.includes('/lucide-react/')) {
+            return 'ui';
+          }
+          if (
+            id.includes('/react-markdown/') ||
+            id.includes('/remark-gfm/') ||
+            id.includes('/react-syntax-highlighter/') ||
+            id.includes('/refractor/') ||
+            id.includes('/prismjs/') ||
+            id.includes('/highlight.js/')
+          ) {
+            return 'markdown';
+          }
+          return undefined;
         }
       }
     }

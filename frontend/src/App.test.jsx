@@ -27,7 +27,7 @@ describe('App scan lifecycle', () => {
       getNotifications: vi.fn().mockResolvedValue([]), markNotificationsRead: vi.fn().mockResolvedValue({}),
     };
     render(<ToastProvider><App api={api} /></ToastProvider>);
-    const scanButton = await screen.findByRole('button', { name: /Run Scan/i });
+    const scanButton = await screen.findByRole('button', { name: /Run Scan/i }, { timeout: 5000 });
     const form = scanButton.closest('form');
     const repositoryButton = form.querySelector('button');
     await waitFor(() => expect(repositoryButton).not.toBeDisabled());

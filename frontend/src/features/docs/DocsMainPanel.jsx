@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { SyntaxCode } from '../../components/SyntaxCode';
 
 export function DocsMainPanel({ api, selectedDoc, theme }) {
   const [docState, setDocState] = useState({ doc: null, content: '', error: null });
@@ -46,13 +45,13 @@ export function DocsMainPanel({ api, selectedDoc, theme }) {
           code({_node, inline, className, children, ...props}) {
             const match = /language-(\w+)/.exec(className || '')
             return !inline && match ? (
-              <SyntaxHighlighter
+              <SyntaxCode
                 {...props}
-                children={String(children).replace(/\n$/, '')}
-                style={vscDarkPlus}
                 language={match[1]}
                 PreTag="div"
-              />
+              >
+                {String(children).replace(/\n$/, '')}
+              </SyntaxCode>
             ) : (
               <code {...props} className={className}>
                 {children}

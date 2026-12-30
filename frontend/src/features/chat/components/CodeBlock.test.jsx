@@ -47,4 +47,10 @@ describe('CodeBlock', () => {
     const badge = screen.getByText('python');
     expect(badge).toBeInTheDocument();
   });
+
+  it('falls back cleanly for unregistered languages', () => {
+    const { container } = render(<CodeBlock language="unknownlang">{'let y = 2;'}</CodeBlock>);
+    expect(container.querySelector('pre')).toBeInTheDocument();
+    expect(screen.getByText('let y = 2;')).toBeInTheDocument();
+  });
 });

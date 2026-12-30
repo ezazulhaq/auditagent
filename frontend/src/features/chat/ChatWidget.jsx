@@ -1,13 +1,14 @@
 import { Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, memo } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ChatFab } from './components/ChatFab';
 import { ChatHeader } from './components/ChatHeader';
 import { ChatInput } from './components/ChatInput';
-import { MessageBubble } from './components/MessageBubble';
 import { NewMessagesPill } from './components/NewMessagesPill';
 import { PrBanner } from './components/PrBanner';
 import { RecoveryBanner } from './components/RecoveryBanner';
 import { ThinkingIndicator } from './components/ThinkingIndicator';
+
+const MessageBubble = lazy(() => import('./components/MessageBubble').then(m => ({ default: m.MessageBubble })));
 
 /**
  * Orchestrates the chat panel UI by composing sub-components.
@@ -89,9 +90,13 @@ export const ChatWidget = memo(function ChatWidget({ chat, onSubmit, onCancel, a
             </div>
           </div>}
 
-          {chat.messages.map((message, index) => (
-            <MessageBubble key={`${message.timestamp || 'message'}-${index}`} message={message} />
-          ))}
+          {chat.isOpen && (
+            <Suspense fallback={null}>
+              {chat.messages.map((message, index) => (
+                <MessageBubble key={`${message.timestamp || 'message'}-${index}`} message={message} />
+              ))}
+            </Suspense>
+          )}
 
           {chat.isThinking && <ThinkingIndicator />}
           <div ref={endRef} />

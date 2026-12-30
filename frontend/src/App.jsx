@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { auditApi } from './api/auditApi';
 import { AppProviders } from './context/AppProviders';
 import { useApi } from './context/ApiContext';
@@ -9,10 +10,11 @@ import { useTheme } from './utils/useTheme';
 import { useKeyboardShortcuts } from './utils/useKeyboardShortcuts';
 import { SkeletonApp } from './components/SkeletonApp';
 import { LoginPage } from './features/auth/LoginPage';
-import { AppHeader } from './components/AppHeader';
-import { ScanPanel } from './features/scan/ScanPanel';
-import { WorkspaceContainer } from './features/navigation/WorkspaceContainer';
-import { ModalManager } from './components/ModalManager';
+
+const AppHeader = lazy(() => import('./components/AppHeader').then(m => ({ default: m.AppHeader })));
+const ScanPanel = lazy(() => import('./features/scan/ScanPanel').then(m => ({ default: m.ScanPanel })));
+const WorkspaceContainer = lazy(() => import('./features/navigation/WorkspaceContainer').then(m => ({ default: m.WorkspaceContainer })));
+const ModalManager = lazy(() => import('./components/ModalManager').then(m => ({ default: m.ModalManager })));
 
 /**
  * AppShell renders the main workspace layout, header, navigation, and sidebar.
@@ -68,51 +70,53 @@ function AppShell() {
   }
 
   return (
-    <div className="app-shell flex min-h-dvh flex-col text-slate-200 lg:h-dvh lg:overflow-hidden relative">
-      <AppHeader
-        api={api}
-        metadata={metadata}
-        counts={counts}
-        user={authSession.user}
-        onLogout={logout}
-        findings={findings}
-        onSelectFinding={handleSelectFinding}
-        onShowObservability={openObservability}
-        onShowFindings={openFindingsModal}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onTourClick={openTour}
-        onShowDocs={openDocs}
-        onToggleSidebar={toggleSidebar}
-        isSidebarOpen={isSidebarOpen}
-        onOpenProfileSettings={openProfile}
-      />
-      <div className="relative mx-auto flex w-full max-w-450 flex-1 flex-col lg:min-h-0 lg:flex-row">
-        {/* Mobile overlay */}
-        {isSidebarOpen && (
-          <div
-            className="fixed inset-0 z-30 bg-slate-900/60 backdrop-blur-sm lg:hidden"
-            onClick={closeSidebar}
-            aria-hidden="true"
-          />
-        )}
-        <ScanPanel
-          config={config}
-          onConfigChange={updateConfig}
-          onScan={startScan}
-          onUploadScan={startUploadScan}
-          scan={scan}
-          repositories={repositories}
-          branches={branches}
-          loadingRepositories={loadingRepositories}
-          installationUrl={authSession.installationUrl}
-          isOpen={isSidebarOpen}
-          onToggle={toggleSidebar}
+    <Suspense fallback={<SkeletonApp />}>
+      <div className="app-shell flex min-h-dvh flex-col text-slate-200 lg:h-dvh lg:overflow-hidden relative">
+        <AppHeader
+          api={api}
+          metadata={metadata}
+          counts={counts}
+          user={authSession.user}
+          onLogout={logout}
+          findings={findings}
+          onSelectFinding={handleSelectFinding}
+          onShowObservability={openObservability}
+          onShowFindings={openFindingsModal}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onTourClick={openTour}
+          onShowDocs={openDocs}
+          onToggleSidebar={toggleSidebar}
+          isSidebarOpen={isSidebarOpen}
+          onOpenProfileSettings={openProfile}
         />
-        <WorkspaceContainer />
+        <div className="relative mx-auto flex w-full max-w-450 flex-1 flex-col lg:min-h-0 lg:flex-row">
+          {/* Mobile overlay */}
+          {isSidebarOpen && (
+            <div
+              className="fixed inset-0 z-30 bg-slate-900/60 backdrop-blur-sm lg:hidden"
+              onClick={closeSidebar}
+              aria-hidden="true"
+            />
+          )}
+          <ScanPanel
+            config={config}
+            onConfigChange={updateConfig}
+            onScan={startScan}
+            onUploadScan={startUploadScan}
+            scan={scan}
+            repositories={repositories}
+            branches={branches}
+            loadingRepositories={loadingRepositories}
+            installationUrl={authSession.installationUrl}
+            isOpen={isSidebarOpen}
+            onToggle={toggleSidebar}
+          />
+          <WorkspaceContainer />
+        </div>
+        <ModalManager theme={theme} />
       </div>
-      <ModalManager theme={theme} />
-    </div>
+    </Suspense>
   );
 }
 

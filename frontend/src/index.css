@@ -508,6 +508,9 @@ html.light [class*="text-cyan-400/"] {
 html.light .text-emerald-200, html.light .text-emerald-300, html.light .text-emerald-400, html.light .text-emerald-500 {
   color: #059669 !important;
 }
+html.light .text-amber-100 {
+  color: #92400e !important;
+}
 html.light .text-amber-200, html.light .text-amber-300, html.light .text-amber-400, html.light .text-amber-500 {
   color: #d97706 !important;
 }
