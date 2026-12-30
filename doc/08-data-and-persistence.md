@@ -183,6 +183,8 @@ Stores redacted tool actions, arguments, results, duration, status, and idempote
 
 #### `verification_results`
 
+Also stores structured independent patch verifier verdicts using `kind = "INDEPENDENT_VERIFIER"`, `status` (`PASS`, `FAIL`, or `UNAVAILABLE`), and JSON-serialized `VerifierVerdict` payloads in `evidence_redacted`. Because `getVerificationEvidence(runId)` orders ascending by `created_at`, the latest attempt's verdict wins in `ApprovalPreview` while earlier failed attempts stay preserved in history.
+
 Stores kind (`BUILD`, `RESCAN`, `TEST`), status (`PASS`, `FAIL`, `SKIPPED`), redacted evidence, optional exit code, and timestamp.
 
 #### `run_changes`

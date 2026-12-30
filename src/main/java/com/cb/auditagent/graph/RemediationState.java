@@ -130,4 +130,28 @@ public class RemediationState extends AgentState {
         Object val = data().get("workspaceRevision");
         return val != null ? val.toString() : null;
     }
+
+    public String getVerifierVerdict() {
+        return this.<String>value("verifierVerdict").orElse(null);
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<String> getVerifierReasons() {
+        Object val = data().get("verifierReasons");
+        if (val instanceof List<?> list) {
+            return list.stream()
+                    .filter(item -> item != null)
+                    .map(Object::toString)
+                    .toList();
+        }
+        return List.of();
+    }
+
+    public int getVerifierRetryCount() {
+        Object val = data().get("verifierRetryCount");
+        if (val instanceof Number n) {
+            return n.intValue();
+        }
+        return 0;
+    }
 }

@@ -18,6 +18,7 @@ public class LlmProperties {
     private String apiKey;
     private String modelName;
     private String supervisorModelName;
+    private String verifierModelName;
     private OpenAiProperties openai = new OpenAiProperties();
 
     public boolean isUserKeysRequired() {
@@ -88,6 +89,17 @@ public class LlmProperties {
         }
     }
 
+    public String getVerifierModelName() {
+        return verifierModelName != null ? verifierModelName : openai.getVerifierModelName();
+    }
+
+    public void setVerifierModelName(String verifierModelName) {
+        this.verifierModelName = verifierModelName;
+        if (this.openai != null) {
+            this.openai.setVerifierModelName(verifierModelName);
+        }
+    }
+
     public OpenAiProperties getOpenai() {
         return openai;
     }
@@ -101,6 +113,7 @@ public class LlmProperties {
         private String apiKey = "";
         private String modelName = "z-ai/glm-5.3-flash";
         private String supervisorModelName = "typesafe/jev-1.14";
+        private String verifierModelName = "";
 
         public String getBaseUrl() {
             return baseUrl;
@@ -132,6 +145,14 @@ public class LlmProperties {
 
         public void setSupervisorModelName(String supervisorModelName) {
             this.supervisorModelName = supervisorModelName;
+        }
+
+        public String getVerifierModelName() {
+            return verifierModelName;
+        }
+
+        public void setVerifierModelName(String verifierModelName) {
+            this.verifierModelName = verifierModelName;
         }
     }
 }
