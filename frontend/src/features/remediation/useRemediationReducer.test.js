@@ -3,7 +3,6 @@ import {
   initialRemediationState,
   remediationReducer,
   RemediationActionTypes,
-  selectActiveEntity,
   selectActiveRun,
   selectAwaitingApproval,
   selectGraphSteps,

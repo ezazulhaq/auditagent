@@ -427,11 +427,15 @@ export function useRemediationController({
               try {
                 const threadData = await api.getThread(threadId);
                 if (threadData) hydrate(threadData, { isPoll: true });
-              } catch {}
+              } catch {
+                // Best-effort thread sync during fallback poll; report refresh continues below.
+              }
             }
             await refreshReport(repositoryId, branch, true);
             backoffMs = Math.min(backoffMs * 1.5, 60000);
-          } catch {}
+          } catch {
+            // Ignore transient polling failures; scheduleFallback retries on the next tick.
+          }
         }
         scheduleFallback();
       }, backoffMs);
