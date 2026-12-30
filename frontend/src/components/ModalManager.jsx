@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { lazy, memo, Suspense } from 'react';
 import { useApi } from '../context/ApiContext';
 import { useAuth } from '../context/AuthContext';
 import { useModals } from '../context/ModalContext';
@@ -7,13 +7,14 @@ import { useToast } from './Toast';
 import { Modal } from './Modal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { OnboardingTour } from './OnboardingTour';
-import { DocsView } from '../features/docs/DocsView';
-import { TokenUsageLayout } from '../features/observability/TokenUsageLayout';
 import { UserProfileModal } from '../features/profile/UserProfileModal';
 import { LlmOnboardingModal } from '../features/profile/LlmOnboardingModal';
-import { FindingDrawer } from '../features/remediation/FindingDrawer';
 import { ChatWidget } from '../features/chat/ChatWidget';
-import { FindingsView } from '../features/findings/FindingsView';
+
+const DocsView = lazy(() => import('../features/docs/DocsView').then(m => ({ default: m.DocsView })));
+const TokenUsageLayout = lazy(() => import('../features/observability/TokenUsageLayout').then(m => ({ default: m.TokenUsageLayout })));
+const FindingDrawer = lazy(() => import('../features/remediation/FindingDrawer').then(m => ({ default: m.FindingDrawer })));
+const FindingsView = lazy(() => import('../features/findings/FindingsView').then(m => ({ default: m.FindingsView })));
 
 /**
  * ModalManager centralizes all overlay, dialog, modal, and drawer rendering.
@@ -50,34 +51,42 @@ export const ModalManager = memo(function ModalManager({ theme }) {
     <>
       {/* Documentation Modal */}
       {isViewingDocs && (
-        <DocsView api={api} theme={theme} onClose={closeDocs} />
+        <Suspense fallback={null}>
+          <DocsView api={api} theme={theme} onClose={closeDocs} />
+        </Suspense>
       )}
 
       {/* Observability / Token Usage Modal */}
       {isViewingTokenUsage && (
-        <TokenUsageLayout api={api} theme={theme} onClose={closeObservability} />
+        <Suspense fallback={null}>
+          <TokenUsageLayout api={api} theme={theme} onClose={closeObservability} />
+        </Suspense>
       )}
 
       {/* Remediation Finding Drawer */}
-      <FindingDrawer
-        finding={selectedFinding}
-        isAnalyzing={isAnalyzing}
-        isPublishing={isPublishing}
-        isLoadingPreview={isLoadingPreview}
-        isLoadingRun={isLoadingRun}
-        awaitingApproval={awaitingApproval}
-        approvalPreview={approvalPreview}
-        publication={publication}
-        activeRun={activeRun}
-        graphSteps={graphSteps}
-        onClose={handleCloseFindingDrawer}
-        onAnalyze={() => analyzeFinding(selectedFinding)}
-        onLoadPreview={loadApprovalPreview}
-        onDecision={submitDecision}
-        onRetryPublish={retry}
-        theme={theme}
-        isUploadScan={isUploadScan}
-      />
+      {selectedFinding && (
+        <Suspense fallback={null}>
+          <FindingDrawer
+            finding={selectedFinding}
+            isAnalyzing={isAnalyzing}
+            isPublishing={isPublishing}
+            isLoadingPreview={isLoadingPreview}
+            isLoadingRun={isLoadingRun}
+            awaitingApproval={awaitingApproval}
+            approvalPreview={approvalPreview}
+            publication={publication}
+            activeRun={activeRun}
+            graphSteps={graphSteps}
+            onClose={handleCloseFindingDrawer}
+            onAnalyze={() => analyzeFinding(selectedFinding)}
+            onLoadPreview={loadApprovalPreview}
+            onDecision={submitDecision}
+            onRetryPublish={retry}
+            theme={theme}
+            isUploadScan={isUploadScan}
+          />
+        </Suspense>
+      )}
 
       {/* AI Assistant Chat Widget */}
       <ChatWidget
@@ -96,22 +105,24 @@ export const ModalManager = memo(function ModalManager({ theme }) {
       {/* Findings Breakdown Modal */}
       <Modal isOpen={activeModal !== null} onClose={closeModal} title={activeModal?.title || 'Findings'}>
         {activeModal && (
-          <FindingsView
-            findings={activeModal.findings}
-            runs={runs}
-            onSelect={(finding) => {
-              closeModal();
-              handleSelectFinding(finding);
-            }}
-            onBulkAction={(action, ids) => {
-              closeModal();
-              handleBulkAction(action, ids);
-            }}
-            onRefresh={refreshReport}
-            batchState={batchState}
-            onCancelBatch={cancelBatch}
-            isAnalyzingMap={isAnalyzingMap}
-          />
+          <Suspense fallback={null}>
+            <FindingsView
+              findings={activeModal.findings}
+              runs={runs}
+              onSelect={(finding) => {
+                closeModal();
+                handleSelectFinding(finding);
+              }}
+              onBulkAction={(action, ids) => {
+                closeModal();
+                handleBulkAction(action, ids);
+              }}
+              onRefresh={refreshReport}
+              batchState={batchState}
+              onCancelBatch={cancelBatch}
+              isAnalyzingMap={isAnalyzingMap}
+            />
+          </Suspense>
         )}
       </Modal>
 

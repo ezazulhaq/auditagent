@@ -1,7 +1,6 @@
 import { useState, useMemo, memo } from 'react';
 import { Columns, Rows, FileDiff } from 'lucide-react';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { SyntaxCode } from './SyntaxCode';
 import { CopyButton } from './CopyButton';
 
 /**
@@ -145,9 +144,8 @@ export const DiffViewer = memo(function DiffViewer({ diffText, initialMode = 'si
       {/* Content View */}
       {viewMode === 'unified' ? (
         <div className="relative overflow-hidden font-mono">
-          <SyntaxHighlighter
+          <SyntaxCode
             language="diff"
-            style={vscDarkPlus}
             customStyle={{
               margin: 0,
               padding: '1rem',
@@ -159,7 +157,7 @@ export const DiffViewer = memo(function DiffViewer({ diffText, initialMode = 'si
             }}
           >
             {diffText}
-          </SyntaxHighlighter>
+          </SyntaxCode>
         </div>
       ) : (
         <div className="max-h-[26rem] overflow-auto font-mono text-[11px] leading-5">

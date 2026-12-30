@@ -16,6 +16,16 @@ export function useTheme() {
       root.classList.remove('light');
       root.setAttribute('data-theme', 'dark');
     }
+    const themeColor = theme === 'light' ? '#f8fafc' : '#0b0f19';
+    const metaTags = document.querySelectorAll('meta[name="theme-color"]');
+    if (metaTags.length > 0) {
+      metaTags.forEach(tag => tag.setAttribute('content', themeColor));
+    } else {
+      const meta = document.createElement('meta');
+      meta.name = 'theme-color';
+      meta.content = themeColor;
+      document.head.appendChild(meta);
+    }
     localStorage.setItem('auditagent_theme', theme);
   }, [theme]);
 

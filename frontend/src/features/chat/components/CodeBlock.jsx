@@ -1,7 +1,6 @@
 import { useState, useEffect, memo } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
+import { SyntaxCode } from '../../../components/SyntaxCode';
 
 const LINE_THRESHOLD = 12;
 
@@ -51,9 +50,8 @@ export const CodeBlock = memo(function CodeBlock({ language, inline, children })
         </button>
 
         <div className={isCollapsible && !expanded ? 'max-h-72 overflow-hidden relative' : 'relative'}>
-          <SyntaxHighlighter
+          <SyntaxCode
             language={language || 'text'}
-            style={vscDarkPlus}
             customStyle={{
               margin: 0,
               padding: '0.75rem 1rem',
@@ -65,7 +63,7 @@ export const CodeBlock = memo(function CodeBlock({ language, inline, children })
             wrapLongLines={true}
           >
             {codeString}
-          </SyntaxHighlighter>
+          </SyntaxCode>
           
           {isCollapsible && !expanded && (
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-[#1e1e1e] to-transparent" />
