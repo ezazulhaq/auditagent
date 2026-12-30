@@ -81,8 +81,21 @@ public class InitNode implements NodeAction<RemediationState> {
 
         memoryService.initConversation(threadId, runId, systemPrompt);
 
-        // Build task prompt
+        // Build task prompt (inject independent verifier feedback on retry attempts)
         String taskPrompt = buildTaskPrompt(targetVulns);
+        if (state.getVerifierRetryCount() > 0 && !state.getVerifierReasons().isEmpty()) {
+            StringBuilder feedback = new StringBuilder();
+            feedback.append("\n\n## Independent Verifier Feedback (Retry Attempt ")
+                    .append(state.getVerifierRetryCount())
+                    .append(")\n")
+                    .append("An independent security reviewer rejected the previous patch in this workspace ")
+                    .append("with the following reasons. Refine the current edits in place to resolve every issue ")
+                    .append("while keeping blast radius minimal:\n");
+            for (String reason : state.getVerifierReasons()) {
+                feedback.append("- ").append(reason).append("\n");
+            }
+            taskPrompt += feedback.toString();
+        }
         memoryService.addUserMessage(threadId, runId, taskPrompt);
 
         Map<String, Object> updates = new java.util.HashMap<>();

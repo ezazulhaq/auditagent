@@ -294,7 +294,10 @@
 | `src/features/remediation/constants/remediationConstants.js` | Remediation stage timeline step definitions. |
 | `src/features/remediation/components/RemediationTimeline.jsx` | Multi-stage progress timeline tracking finding lifecycle from detection to GitHub merge. |
 | `src/features/remediation/components/VulnerableCodeViewer.jsx` | Syntax-highlighted code snippet viewer with line indicators and clipboard copy. |
-| `src/features/remediation/components/ApprovalPackageViewer.jsx` | Verified fix package viewer with changed files, verification evidence, and interactive DiffViewer. |
+| `src/features/remediation/components/ApprovalPackageViewer.jsx` | Verified fix package viewer with structured `INDEPENDENT_VERIFIER` verdict display, changed files, verification evidence, and interactive DiffViewer. |
+| `domain/VerifierVerdict.java` | Record representing a structured `PASS`/`FAIL`/`UNAVAILABLE`/`SKIPPED` independent verifier verdict. |
+| `graph/workflow/VerifierPromptBuilder.java` | Strictly isolated verifier prompt builder (finding + diff + allowlisted deterministic test results only) and JSON verdict parser. |
+| `graph/workflow/VerifierNode.java` | Outer-graph `verify_patch` node enforcing empty-diff bypass, fail-open error handling, persistence, and bounded retry signaling. |
 | `src/features/remediation/components/RemediationDecisionBar.jsx` | Bottom action bar handling diff review, approve & create PR, rejection with feedback, and retry. |
 | `src/features/remediation/remediationNormalizer.js` | Pure normalization utilities mapping raw backend runs, publication details, preview packages, and multi-stage LangGraph4j timeline steps into a consistent client schema. |
 | `src/features/remediation/useRemediationReducer.js` | Centralized domain reducer and memoized selectors replacing fragmented state maps with atomic action transitions. |

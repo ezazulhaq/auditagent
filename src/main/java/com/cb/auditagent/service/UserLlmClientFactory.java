@@ -121,6 +121,40 @@ public class UserLlmClientFactory {
         return llmProperties.getOpenai().getSupervisorModelName();
     }
 
+    public ChatModel getVerifierModel(String userId) {
+        String configuredVerifierModel = llmProperties.getVerifierModelName();
+        UserLlmConfigService.DecryptedLlmConfig userConfig = resolveConfig(userId);
+        if (userConfig == null) {
+            if (configuredVerifierModel != null && !configuredVerifierModel.isBlank()) {
+                String systemApiKey = llmProperties.getOpenai().getApiKey();
+                String systemBaseUrl = llmProperties.getOpenai().getBaseUrl();
+                if (systemApiKey != null && !systemApiKey.isBlank()) {
+                    String cacheKey = buildSystemCacheKey("verifier", configuredVerifierModel, systemBaseUrl, systemApiKey);
+                    return agentModelCache.computeIfAbsent(cacheKey,
+                            k -> buildLangChainModel(systemBaseUrl, systemApiKey, configuredVerifierModel));
+                }
+            }
+            return defaultAgentModel;
+        }
+
+        if (configuredVerifierModel != null && !configuredVerifierModel.isBlank()
+                && !configuredVerifierModel.equals(userConfig.modelName())) {
+            String cacheKey = buildCacheKey(userId, "verifier", configuredVerifierModel, userConfig);
+            return agentModelCache.computeIfAbsent(cacheKey,
+                    k -> buildLangChainModel(userConfig.baseUrl(), userConfig.apiKey(), configuredVerifierModel));
+        }
+
+        return getAgentModel(userId);
+    }
+
+    public String getVerifierModelName(String userId) {
+        String configuredVerifierModel = llmProperties.getVerifierModelName();
+        if (configuredVerifierModel != null && !configuredVerifierModel.isBlank()) {
+            return configuredVerifierModel;
+        }
+        return getAgentModelName(userId);
+    }
+
     public String getChatModelName(String userId) {
         return getAgentModelName(userId);
     }
@@ -189,6 +223,18 @@ public class UserLlmClientFactory {
             hash = String.valueOf(secret.hashCode());
         }
         return userId + ":" + type + ":" + modelName + ":" + hash;
+    }
+
+    private String buildSystemCacheKey(String type, String modelName, String baseUrl, String apiKey) {
+        String secret = (apiKey != null ? apiKey : "") + (baseUrl != null ? baseUrl : "");
+        String hash;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            hash = HexFormat.of().formatHex(md.digest(secret.getBytes(StandardCharsets.UTF_8))).substring(0, 16);
+        } catch (Exception e) {
+            hash = String.valueOf(secret.hashCode());
+        }
+        return "system:" + type + ":" + modelName + ":" + hash;
     }
 
     private ChatModel buildLangChainModel(String baseUrl, String apiKey, String modelName) {

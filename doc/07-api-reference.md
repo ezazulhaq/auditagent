@@ -570,7 +570,8 @@ Response:
   "verification": {
     "BUILD": "PASS: ...",
     "RESCAN": "PASS: ...",
-    "TEST": "PASS: ..."
+    "TEST": "PASS: ...",
+    "INDEPENDENT_VERIFIER": "{\"verdict\":\"PASS\",\"reasons\":[\"...\"],\"attempt\":1,\"maxAttempts\":2,\"diffTruncated\":false,\"modelName\":\"...\"}"
   },
   "summary": "## Fix Summary ...",
   "approvalDigest": "sha256 hex"

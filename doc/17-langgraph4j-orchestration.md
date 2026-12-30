@@ -7,8 +7,8 @@ This document describes the orchestration layer for AI agent workflows within Au
 `LangGraph4j` allows us to express complex, multi-step LLM operations as Directed Cyclic Graphs.
 
 The graph executes in two concentric loops:
-1. **Remediation workflow (outer)**: `RemediationWorkflowGraph` manages the macro-state of a vulnerability. It prepares the workspace (`clone_workspace`), triggers the inner agent loop, pauses for human approval (`approval_ready`), and conditionally handles publishing (`publish`) or rejecting (`reject`).
-2. **Remediation agent (inner)**: `RemediationGraph` manages the micro-state of an LLM turn. It iterates between the LLM (`model_call`), executing tasks (`tool_execution`), preventing loops (`stuck_detection`), and verifying completion (`verification_gate`).
+1. **Remediation workflow (outer)**: `RemediationWorkflowGraph` manages the macro-state of a vulnerability. It prepares the workspace (`clone_workspace`), triggers the inner agent loop (`agent_loop`), runs the independent fresh-context verifier (`verify_patch` — bypassing empty diffs, retrying `agent_loop` with attempt-scoped checkpoints and memory on bounded `FAIL`, and failing open as `UNAVAILABLE` on error/timeout), pauses for human approval (`approval_ready` before `process_decision`), and conditionally handles publishing (`publish`) or rejecting (`reject`).
+2. **Remediation agent (inner)**: `RemediationGraph` / `MultiAgentRemediationGraph` manages the micro-state of an LLM turn or multi-stage review. On a verifier `FAIL` retry, inner checkpoints and retry memory are isolated under `<threadId>:<runId>:attempt-<N>`, `InitNode` injects `verifierReasons` into the retry task prompt while preserving existing workspace edits, and the outer `threadId` is preserved and temporary retry memory is cleaned up in `finally`.
 
 ## Persistence & recovery
 
