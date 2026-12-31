@@ -1,5 +1,7 @@
 package com.cb.auditagent.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -32,14 +34,17 @@ public record VerifierVerdict(
         maxAttempts = Math.max(1, maxAttempts);
     }
 
+    @JsonIgnore
     public boolean isPass() {
         return PASS.equalsIgnoreCase(verdict);
     }
 
+    @JsonIgnore
     public boolean isFail() {
         return FAIL.equalsIgnoreCase(verdict);
     }
 
+    @JsonIgnore
     public boolean isUnavailable() {
         return UNAVAILABLE.equalsIgnoreCase(verdict);
     }

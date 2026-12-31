@@ -304,9 +304,14 @@ class VerifierNodeTest {
                 "branch", "main",
                 "vulnerabilityId", "VULN-1");
 
-        WorkflowState paused = workflowGraph.getGraph()
-                .invoke(GraphInput.args(init), outerConfig)
-                .orElseThrow();
+        WorkflowState paused = null;
+        String lastNode = null;
+        for (var nodeOutput : workflowGraph.getGraph().stream(GraphInput.args(init), outerConfig)) {
+            lastNode = nodeOutput.node();
+            paused = nodeOutput.state();
+        }
+        assertNotNull(paused);
+        assertEquals("approval_ready", lastNode);
 
         ArgumentCaptor<RunnableConfig> cfgCaptor = ArgumentCaptor.forClass(RunnableConfig.class);
         verify(mockInner, times(2)).invoke(any(GraphInput.class), cfgCaptor.capture());
