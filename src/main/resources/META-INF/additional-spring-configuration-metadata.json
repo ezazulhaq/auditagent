@@ -495,5 +495,25 @@
     "type": "java.lang.String",
     "description": "Filesystem fallback directory for discovering skills when classpath pattern is empty. Defaults to .auditagent/skills.",
     "defaultValue": ".auditagent/skills"
+  },
+  {
+    "name": "auditagent.llm.openai.verifier-model-name",
+    "type": "java.lang.String",
+    "description": "A description for 'auditagent.llm.openai.verifier-model-name'"
+  },
+  {
+    "name": "auditagent.agent.verifier-enabled",
+    "type": "java.lang.String",
+    "description": "A description for 'auditagent.agent.verifier-enabled'"
+  },
+  {
+    "name": "auditagent.agent.verifier-max-retries",
+    "type": "java.lang.String",
+    "description": "A description for 'auditagent.agent.verifier-max-retries'"
+  },
+  {
+    "name": "auditagent.agent.verifier-max-diff-chars",
+    "type": "java.lang.String",
+    "description": "A description for 'auditagent.agent.verifier-max-diff-chars'"
   }
 ]}
