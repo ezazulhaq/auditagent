@@ -387,7 +387,7 @@ Semgrep also requires a short, writable JVM OS-temp root (`java.io.tmpdir`), esp
 | `auditagent.llm.openai.base-url` | empty | Fallback system API Base URL when `user-keys-required` is disabled. |
 | `auditagent.llm.openai.api-key` | empty | Fallback system API key when `user-keys-required` is disabled. |
 | `auditagent.llm.openai.model-name` | `gpt-4o` | Fallback system model name when `user-keys-required` is disabled. |
-| `auditagent.llm.openai.verifier-model-name` | empty | Optional model name override for the independent patch verifier (`VERIFIER_MODEL_NAME`); defaults to the active remediation model when blank. |
+| `auditagent.llm.openai.verifier-model-name` | empty | Optional model name override for the independent patch verifier (`VERIFIER_MODEL_NAME`) in system mode; defaults to the active remediation model when blank. In BYOK/user mode, the user's optional `verifierModelName` (configured in API Provider & Key Management under Advanced Orchestration Settings) is used instead and falls back to the user's primary model, ignoring this server-level setting. |
 | `compile-timeout-seconds` | 120 | Build and target-rescan process timeout. |
 | `test-timeout-seconds` | 180 | Test timeout. |
 | `backup-dir` | `.auditagent/backups` | Workspace-relative backups. |

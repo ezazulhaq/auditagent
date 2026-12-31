@@ -93,4 +93,48 @@ class UserLlmClientFactoryTest {
         assertEquals("https://custom.jev.ai/api/v1", factory.getJevBaseUrl("user-1"));
         assertEquals("sk-custom-jev-key", factory.getJevApiKey("user-1"));
     }
+
+    @Test
+    void testVerifierModelUsesUserOverrideWhenConfigured() {
+        llmProperties.setVerifierModelName("global/should-be-ignored");
+        UserLlmConfigService.DecryptedLlmConfig userConfig = new UserLlmConfigService.DecryptedLlmConfig(
+                "OPENROUTER", "https://openrouter.ai/api/v1", "sk-primary-key", "anthropic/claude-3.5-sonnet",
+                null, true, null, null, null, "openai/o3-mini"
+        );
+        when(configService.getDecryptedConfig("user-1")).thenReturn(userConfig);
+
+        assertEquals("openai/o3-mini", factory.getVerifierModelName("user-1"));
+        ChatModel agentModel = factory.getAgentModel("user-1");
+        ChatModel verifierModel = factory.getVerifierModel("user-1");
+        assertNotNull(verifierModel);
+        assertNotSame(agentModel, verifierModel);
+        assertSame(verifierModel, factory.getVerifierModel("user-1"));
+    }
+
+    @Test
+    void testVerifierModelIgnoresGlobalSettingAndFallsBackToUserPrimaryModel() {
+        llmProperties.setVerifierModelName("global/server-only-model");
+        UserLlmConfigService.DecryptedLlmConfig userConfig = new UserLlmConfigService.DecryptedLlmConfig(
+                "OPENROUTER", "https://openrouter.ai/api/v1", "sk-primary-key", "anthropic/claude-3.5-sonnet",
+                null, true, null, null, null, null
+        );
+        when(configService.getDecryptedConfig("user-1")).thenReturn(userConfig);
+
+        assertEquals("anthropic/claude-3.5-sonnet", factory.getVerifierModelName("user-1"));
+        assertSame(factory.getAgentModel("user-1"), factory.getVerifierModel("user-1"));
+    }
+
+    @Test
+    void testVerifierModelUsesGlobalSettingInSystemMode() {
+        llmProperties.setUserKeysRequired(false);
+        llmProperties.setVerifierModelName("openai/o3-mini");
+        llmProperties.getOpenai().setApiKey("sk-system-key");
+        llmProperties.getOpenai().setBaseUrl("https://api.openai.com/v1");
+        when(configService.getDecryptedConfig("user-1")).thenReturn(null);
+
+        assertEquals("openai/o3-mini", factory.getVerifierModelName("user-1"));
+        ChatModel verifierModel = factory.getVerifierModel("user-1");
+        assertNotNull(verifierModel);
+        assertNotSame(defaultAgentModel, verifierModel);
+    }
 }
