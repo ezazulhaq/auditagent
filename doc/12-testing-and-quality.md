@@ -147,7 +147,8 @@ npm test
 - `LlmOnboardingModal`: verifies mandatory non-closable onboarding modal rendering when user keys are missing, saving credentials, and completing onboarding.
 - `UserProfileModal`: tests opening from user dropdown, viewing masked credentials, updating configuration, and dismissing modal.
 - `Contexts.test.jsx`: tests domain context providers (`ApiProvider`, `AuthProvider`, `WorkspaceProvider`, `ModalProvider`) and hooks (`useApi`, `useAuth`, `useWorkspace`, `useModals`).
-- Component isolation tests: covers decomposed sub-components (`RepoBranchSelector`, `UploadDropzone`, `ScanProgressTracker`, `FindingsToolbar`, `FindingRow`, `FileGroup`, `BulkActionBar`, `RemediationTimeline`, `ApprovalPackageViewer`, `RemediationDecisionBar`, `ProviderSelector`, `SystemOneSettings`).
+- Component isolation tests: covers decomposed sub-components (`RepoBranchSelector`, `UploadDropzone`, `ScanProgressTracker`, `FindingsToolbar`, `FindingRow`, `FileGroup`, `BulkActionBar`, `RemediationTimeline`, `ApprovalPackageViewer` including structured `INDEPENDENT_VERIFIER` `PASS`/`FAIL`/`UNAVAILABLE` verdicts and truncation notices, `RemediationDecisionBar`, `ProviderSelector`, `SystemOneSettings`).
+- Backend verifier workflow tests (`VerifierNodeTest`): verifies `PASS`, `FAIL`-then-retry, retry exhaustion to `AWAITING_APPROVAL`, fail-open `UNAVAILABLE` on timeout/malformed output, empty-diff and disabled bypass, diff truncation flagging, strict prompt input isolation, attempt-scoped checkpoint/memory isolation with `forgetHistory` cleanup, and `InitNode` feedback injection.
 - `renderWithProviders` (`src/test/test-utils.jsx`): standardized test harness wrapping components in `ToastProvider` and `AppProviders` with injectable mock API clients adhering to LSP.
 
 ## Test design patterns

@@ -98,6 +98,17 @@ public class AgentConfig {
     /** Whether to execute read-only analytical stages concurrently via virtual threads */
     private boolean parallelAnalyticalStages = true;
 
+    /** Whether to run the independent fresh-context verifier node before AWAITING_APPROVAL */
+    private boolean verifierEnabled = true;
+
+    /** Maximum number of remediation retries triggered by a verifier FAIL verdict */
+    @Min(0)
+    private int verifierMaxRetries = 1;
+
+    /** Maximum unified diff characters passed to the independent verifier prompt */
+    @Min(1000)
+    private int verifierMaxDiffChars = 60000;
+
     // Getters and Setters
 
     public boolean isUseMultiAgent() {
@@ -293,5 +304,29 @@ public class AgentConfig {
 
     public void setParallelAnalyticalStages(boolean parallelAnalyticalStages) {
         this.parallelAnalyticalStages = parallelAnalyticalStages;
+    }
+
+    public boolean isVerifierEnabled() {
+        return verifierEnabled;
+    }
+
+    public void setVerifierEnabled(boolean verifierEnabled) {
+        this.verifierEnabled = verifierEnabled;
+    }
+
+    public int getVerifierMaxRetries() {
+        return verifierMaxRetries;
+    }
+
+    public void setVerifierMaxRetries(int verifierMaxRetries) {
+        this.verifierMaxRetries = verifierMaxRetries;
+    }
+
+    public int getVerifierMaxDiffChars() {
+        return verifierMaxDiffChars;
+    }
+
+    public void setVerifierMaxDiffChars(int verifierMaxDiffChars) {
+        this.verifierMaxDiffChars = verifierMaxDiffChars;
     }
 }

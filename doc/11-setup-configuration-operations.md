@@ -374,6 +374,9 @@ Semgrep also requires a short, writable JVM OS-temp root (`java.io.tmpdir`), esp
 | `auditagent.agent.parallel-analytical-stages` | `true` | Executes scheduled read-only analytical stages (`CONTROL_FLOW`, `DATA_FLOW`, `SECURITY`) concurrently via Java 21 virtual threads (`PARALLEL_ANALYTICAL`). Controlled via `AUDITAGENT_PARALLEL_ANALYTICAL_STAGES`. |
 | `auditagent.agent.batch-concurrency` | 2 | Maximum concurrent remediation tasks executed in batch analysis. Controlled via `AUDITAGENT_AGENT_BATCH_CONCURRENCY` or alias `AUDITAGENT_BATCH_CONCURRENCY`. |
 | `auditagent.agent.stateless-workspaces` | `true` (in dev/local yaml) / `false` (default field) | Whether to store patch bundles in object storage and discard local cloned repositories on workers, reconstructing workspaces on-demand at PR publication. Controlled via `AUDITAGENT_AGENT_STATELESS_WORKSPACES` or alias `AUDITAGENT_STATELESS_WORKSPACES`. |
+| `auditagent.agent.verifier-enabled` | `true` | Whether to run the independent fresh-context `verify_patch` node between `agent_loop` and `approval_ready`. Controlled via `AUDITAGENT_VERIFIER_ENABLED`. |
+| `auditagent.agent.verifier-max-retries` | `1` | Maximum remediation retries triggered by a verifier `FAIL` verdict before proceeding to `AWAITING_APPROVAL` with the `FAIL` verdict displayed. Controlled via `AUDITAGENT_VERIFIER_MAX_RETRIES`. |
+| `auditagent.agent.verifier-max-diff-chars` | `60000` | Maximum unified diff characters passed to the independent verifier prompt; larger diffs are truncated with explicit warnings in both the prompt and verdict reasons. Controlled via `AUDITAGENT_VERIFIER_MAX_DIFF_CHARS`. |
 | `auditagent.agent.sandbox-enabled` | `false` | Whether to execute worker commands inside isolated Docker sandbox container. Controlled via `AUDITAGENT_AGENT_SANDBOX_ENABLED` or alias `AUDITAGENT_SANDBOX_ENABLED`. |
 | `auditagent.agent.sandbox-image` | `auditagent-sandbox:latest` | Docker image tag for worker sandbox execution. Controlled via `AUDITAGENT_AGENT_SANDBOX_IMAGE` or alias `AUDITAGENT_SANDBOX_IMAGE`. |
 | `auditagent.agent.sandbox-memory-limit` | `2g` | Memory allocation limit for worker sandbox containers. Controlled via `AUDITAGENT_AGENT_SANDBOX_MEMORY_LIMIT` or alias `AUDITAGENT_SANDBOX_MEMORY`. |
@@ -384,6 +387,7 @@ Semgrep also requires a short, writable JVM OS-temp root (`java.io.tmpdir`), esp
 | `auditagent.llm.openai.base-url` | empty | Fallback system API Base URL when `user-keys-required` is disabled. |
 | `auditagent.llm.openai.api-key` | empty | Fallback system API key when `user-keys-required` is disabled. |
 | `auditagent.llm.openai.model-name` | `gpt-4o` | Fallback system model name when `user-keys-required` is disabled. |
+| `auditagent.llm.openai.verifier-model-name` | empty | Optional model name override for the independent patch verifier (`VERIFIER_MODEL_NAME`) in system mode; defaults to the active remediation model when blank. In BYOK/user mode, the user's optional `verifierModelName` (configured in API Provider & Key Management under Advanced Orchestration Settings) is used instead and falls back to the user's primary model, ignoring this server-level setting. |
 | `compile-timeout-seconds` | 120 | Build and target-rescan process timeout. |
 | `test-timeout-seconds` | 180 | Test timeout. |
 | `backup-dir` | `.auditagent/backups` | Workspace-relative backups. |

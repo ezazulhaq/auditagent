@@ -135,4 +135,37 @@ describe('LlmConfigForm', () => {
       expect(screen.getByRole('button', { name: /Change Key/i })).toBeInTheDocument();
     });
   });
+
+  it('loads and saves optional verifier model under Advanced Orchestration Settings', async () => {
+    mockApi.getUserLlmConfig.mockResolvedValueOnce({
+      configured: true,
+      userKeysRequired: true,
+      provider: 'OPENROUTER',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      modelName: 'anthropic/claude-3.5-sonnet',
+      supervisorModelName: 'openai/gpt-4o-mini',
+      verifierModelName: 'openai/o3-mini',
+      maskedApiKey: 'sk-or-v1-••••••••3a8f',
+      jevEnabled: true,
+      jevModelName: 'typesafe/jev-1.14',
+    });
+
+    render(<LlmConfigForm api={mockApi} onSuccess={onSuccess} />);
+    await waitFor(() => expect(screen.getByText('sk-or-v1-••••••••3a8f')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /Advanced Orchestration Settings/i }));
+
+    const verifierInput = screen.getByLabelText(/Verifier Model \(Optional\)/i);
+    expect(verifierInput).toHaveValue('openai/o3-mini');
+
+    fireEvent.change(verifierInput, { target: { value: 'google/gemini-2.5-pro' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Credentials/i }));
+
+    await waitFor(() => {
+      expect(mockApi.saveUserLlmConfig).toHaveBeenCalledWith(expect.objectContaining({
+        supervisorModelName: 'openai/gpt-4o-mini',
+        verifierModelName: 'google/gemini-2.5-pro',
+      }));
+    });
+  });
 });

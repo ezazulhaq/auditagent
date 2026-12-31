@@ -230,6 +230,14 @@ Use the latest scan and restore/discard the existing run as appropriate.
 
 **Remedy:** `RemediationWorkflowService.buildApprovalPreview()` falls back to `PatchBundleService.getPatchBundle(runId)` whenever the local `.git` workspace is unavailable, and `ApprovalReadyNode` retains the local workspace if `PatchBundle` persistence fails.
 
+### Independent verifier shows `UNAVAILABLE` or exhausted `FAIL`
+
+**Check:** `verification_results` rows with `kind = "INDEPENDENT_VERIFIER"`, `auditagent.agent.verifier-*` settings, and `auditagent.llm.verifier-model-name`.
+
+**Cause:** `UNAVAILABLE` indicates the verifier LLM timed out, threw an error, or returned malformed JSON; the workflow fails open to `AWAITING_APPROVAL` so remediation is never stalled. An exhausted `FAIL` means the verifier still rejected the patch after `verifierMaxRetries` (default `1`) and routed to human review with the reasons displayed.
+
+**Remedy:** Inspect the verdict reasons (and truncation warning if the diff exceeded `verifierMaxDiffChars`). Verify provider availability/model configuration when `UNAVAILABLE` occurs, or retry/reject the finding in `FindingDrawer` when `FAIL` identifies an incomplete fix or excessive blast radius.
+
 ## Pull request merged but UI still says open
 
 **Cause:** webhook missing/invalid/delayed.

@@ -185,5 +185,26 @@ class UserLlmConfigServiceTest {
         assertTrue(response.success());
         assertTrue(response.message().contains("SystemOne connection successful"));
     }
+
+    @Test
+    void testSaveAndGetConfigWithVerifierModel() {
+        when(repository.findById("user-1")).thenReturn(Optional.empty());
+        UserLlmConfigRequest request = new UserLlmConfigRequest(
+                "OPENROUTER", "https://openrouter.ai/api/v1", "sk-or-v1-main-key", "anthropic/claude-3.5-sonnet",
+                "openai/gpt-4o-mini", true, "typesafe/jev-1.14", null, null, "  openai/o3-mini  "
+        );
+
+        service.saveConfig("user-1", request);
+
+        ArgumentCaptor<UserLlmConfig> captor = ArgumentCaptor.forClass(UserLlmConfig.class);
+        verify(repository).save(captor.capture());
+        UserLlmConfig saved = captor.getValue();
+        assertEquals("openai/o3-mini", saved.getVerifierModelName());
+
+        when(repository.findById("user-1")).thenReturn(Optional.of(saved));
+        UserLlmConfigDto dto = service.getConfig("user-1");
+        assertEquals("openai/o3-mini", dto.verifierModelName());
+        assertEquals("openai/o3-mini", service.getDecryptedConfig("user-1").verifierModelName());
+    }
 }
 

@@ -75,6 +75,7 @@ Response:
   "baseUrl": null,
   "modelName": "anthropic/claude-3.5-sonnet",
   "supervisorModelName": null,
+  "verifierModelName": null,
   "hasApiKey": true,
   "maskedApiKey": "sk-or-••••••••3a8f",
   "jevEnabled": true,
@@ -104,6 +105,7 @@ Request:
   "baseUrl": null,
   "modelName": "anthropic/claude-3.5-sonnet",
   "supervisorModelName": null,
+  "verifierModelName": null,
   "jevEnabled": true,
   "jevModelName": "typesafe/jev-1.14",
   "jevBaseUrl": null,
@@ -570,7 +572,8 @@ Response:
   "verification": {
     "BUILD": "PASS: ...",
     "RESCAN": "PASS: ...",
-    "TEST": "PASS: ..."
+    "TEST": "PASS: ...",
+    "INDEPENDENT_VERIFIER": "{\"verdict\":\"PASS\",\"reasons\":[\"...\"],\"attempt\":1,\"maxAttempts\":2,\"diffTruncated\":false,\"modelName\":\"...\"}"
   },
   "summary": "## Fix Summary ...",
   "approvalDigest": "sha256 hex"

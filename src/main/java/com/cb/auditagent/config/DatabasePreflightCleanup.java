@@ -50,11 +50,12 @@ public class DatabasePreflightCleanup {
             "DELETE FROM user_notifications WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT user_id FROM app_users)",
             "DELETE FROM user_llm_configs WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT user_id FROM app_users)",
 
-            // Schema migrations for user_llm_configs (Jev Model integration)
+            // Schema migrations for user_llm_configs (Jev Model & Verifier Model integration)
             "ALTER TABLE user_llm_configs ADD COLUMN IF NOT EXISTS jev_enabled BOOLEAN",
             "ALTER TABLE user_llm_configs ADD COLUMN IF NOT EXISTS jev_model_name VARCHAR(128)",
             "ALTER TABLE user_llm_configs ADD COLUMN IF NOT EXISTS jev_base_url TEXT",
             "ALTER TABLE user_llm_configs ADD COLUMN IF NOT EXISTS jev_api_key_encrypted TEXT",
+            "ALTER TABLE user_llm_configs ADD COLUMN IF NOT EXISTS verifier_model_name VARCHAR(255)",
 
             // Schema migrations for vulnerabilities (Pre-flight finding triage)
             "ALTER TABLE vulnerabilities ADD COLUMN IF NOT EXISTS triage_actionable BOOLEAN",

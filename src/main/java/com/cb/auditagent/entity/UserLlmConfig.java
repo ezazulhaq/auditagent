@@ -39,6 +39,8 @@ public class UserLlmConfig {
 
     private String supervisorModelName;
 
+    private String verifierModelName;
+
     private Boolean jevEnabled;
 
     private String jevModelName;
