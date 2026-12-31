@@ -53,10 +53,25 @@ public class UserLlmConfigService {
             Boolean jevEnabled,
             String jevModelName,
             String jevBaseUrl,
-            String jevApiKey
+            String jevApiKey,
+            String verifierModelName
     ) {
+        public DecryptedLlmConfig(
+                String provider,
+                String baseUrl,
+                String apiKey,
+                String modelName,
+                String supervisorModelName,
+                Boolean jevEnabled,
+                String jevModelName,
+                String jevBaseUrl,
+                String jevApiKey
+        ) {
+            this(provider, baseUrl, apiKey, modelName, supervisorModelName, jevEnabled, jevModelName, jevBaseUrl, jevApiKey, null);
+        }
+
         public DecryptedLlmConfig(String provider, String baseUrl, String apiKey, String modelName, String supervisorModelName) {
-            this(provider, baseUrl, apiKey, modelName, supervisorModelName, null, null, null, null);
+            this(provider, baseUrl, apiKey, modelName, supervisorModelName, null, null, null, null, null);
         }
     }
 
@@ -146,7 +161,8 @@ public class UserLlmConfigService {
                 entity.getJevBaseUrl(),
                 maskedJevKey,
                 systemJevEnabled,
-                defaultJevModel
+                defaultJevModel,
+                entity.getVerifierModelName()
         );
     }
 
@@ -176,6 +192,10 @@ public class UserLlmConfigService {
 
         String supervisorModelName = request.supervisorModelName() != null && !request.supervisorModelName().isBlank()
                 ? request.supervisorModelName().trim()
+                : null;
+
+        String verifierModelName = request.verifierModelName() != null && !request.verifierModelName().isBlank()
+                ? request.verifierModelName().trim()
                 : null;
 
         Optional<UserLlmConfig> existingOpt = repository.findById(userId);
@@ -216,6 +236,7 @@ public class UserLlmConfigService {
         entity.setApiKeyEncrypted(encryptedKey);
         entity.setModelName(modelName);
         entity.setSupervisorModelName(supervisorModelName);
+        entity.setVerifierModelName(verifierModelName);
         entity.setJevEnabled(jevEnabled);
         entity.setJevModelName(jevModelName);
         entity.setJevBaseUrl(jevBaseUrl);
@@ -259,7 +280,8 @@ public class UserLlmConfigService {
                 entity.getJevEnabled(),
                 entity.getJevModelName(),
                 entity.getJevBaseUrl(),
-                jevApiKey
+                jevApiKey,
+                entity.getVerifierModelName()
         );
     }
 

@@ -122,37 +122,46 @@ public class UserLlmClientFactory {
     }
 
     public ChatModel getVerifierModel(String userId) {
-        String configuredVerifierModel = llmProperties.getVerifierModelName();
         UserLlmConfigService.DecryptedLlmConfig userConfig = resolveConfig(userId);
         if (userConfig == null) {
-            if (configuredVerifierModel != null && !configuredVerifierModel.isBlank()) {
+            String systemVerifierModel = llmProperties.getVerifierModelName();
+            if (systemVerifierModel != null && !systemVerifierModel.isBlank()) {
                 String systemApiKey = llmProperties.getOpenai().getApiKey();
                 String systemBaseUrl = llmProperties.getOpenai().getBaseUrl();
                 if (systemApiKey != null && !systemApiKey.isBlank()) {
-                    String cacheKey = buildSystemCacheKey("verifier", configuredVerifierModel, systemBaseUrl, systemApiKey);
+                    String cacheKey = buildSystemCacheKey("verifier", systemVerifierModel, systemBaseUrl, systemApiKey);
                     return agentModelCache.computeIfAbsent(cacheKey,
-                            k -> buildLangChainModel(systemBaseUrl, systemApiKey, configuredVerifierModel));
+                            k -> buildLangChainModel(systemBaseUrl, systemApiKey, systemVerifierModel));
                 }
             }
             return defaultAgentModel;
         }
 
-        if (configuredVerifierModel != null && !configuredVerifierModel.isBlank()
-                && !configuredVerifierModel.equals(userConfig.modelName())) {
-            String cacheKey = buildCacheKey(userId, "verifier", configuredVerifierModel, userConfig);
+        // In user/BYOK mode, honor only the user's verifier model and fall back to their primary model
+        // so server-only VERIFIER_MODEL_NAME values are never sent to a user's provider endpoint.
+        String userVerifierModel = userConfig.verifierModelName();
+        if (userVerifierModel != null && !userVerifierModel.isBlank()
+                && !userVerifierModel.equals(userConfig.modelName())) {
+            String cacheKey = buildCacheKey(userId, "verifier", userVerifierModel, userConfig);
             return agentModelCache.computeIfAbsent(cacheKey,
-                    k -> buildLangChainModel(userConfig.baseUrl(), userConfig.apiKey(), configuredVerifierModel));
+                    k -> buildLangChainModel(userConfig.baseUrl(), userConfig.apiKey(), userVerifierModel));
         }
 
         return getAgentModel(userId);
     }
 
     public String getVerifierModelName(String userId) {
-        String configuredVerifierModel = llmProperties.getVerifierModelName();
-        if (configuredVerifierModel != null && !configuredVerifierModel.isBlank()) {
-            return configuredVerifierModel;
+        UserLlmConfigService.DecryptedLlmConfig userConfig = resolveConfig(userId);
+        if (userConfig != null) {
+            return userConfig.verifierModelName() != null && !userConfig.verifierModelName().isBlank()
+                    ? userConfig.verifierModelName()
+                    : userConfig.modelName();
         }
-        return getAgentModelName(userId);
+        String systemVerifierModel = llmProperties.getVerifierModelName();
+        if (systemVerifierModel != null && !systemVerifierModel.isBlank()) {
+            return systemVerifierModel;
+        }
+        return llmProperties.getOpenai().getModelName();
     }
 
     public String getChatModelName(String userId) {

@@ -24,6 +24,7 @@ export function useLlmConfigForm(api, onSuccess) {
   const [selectedPreset, setSelectedPreset] = useState('openai/gpt-6-luna');
   const [customModel, setCustomModel] = useState('');
   const [supervisorModel, setSupervisorModel] = useState('');
+  const [verifierModel, setVerifierModel] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   // SystemOne (TypeSafe Jev) state
@@ -61,6 +62,7 @@ export function useLlmConfigForm(api, onSuccess) {
           }
 
           setSupervisorModel(config.supervisorModelName || '');
+          setVerifierModel(config.verifierModelName || '');
 
           if (config.jevEnabled !== undefined) {
             setJevEnabled(config.jevEnabled);
@@ -207,6 +209,7 @@ export function useLlmConfigForm(api, onSuccess) {
         apiKey: apiKey.trim() || undefined,
         modelName: activeModelName,
         supervisorModelName: supervisorModel.trim() || undefined,
+        verifierModelName: verifierModel.trim() || undefined,
         jevEnabled,
         jevModelName: jevModel.trim() || undefined,
         jevBaseUrl: useCustomJevCredentials && jevBaseUrl.trim() ? jevBaseUrl.trim() : undefined,
@@ -237,6 +240,7 @@ export function useLlmConfigForm(api, onSuccess) {
     onSuccess,
     provider,
     supervisorModel,
+    verifierModel,
     useCustomJevCredentials,
   ]);
 
@@ -267,6 +271,8 @@ export function useLlmConfigForm(api, onSuccess) {
     setCustomModel,
     supervisorModel,
     setSupervisorModel,
+    verifierModel,
+    setVerifierModel,
     showAdvanced,
     setShowAdvanced,
     jevEnabled,

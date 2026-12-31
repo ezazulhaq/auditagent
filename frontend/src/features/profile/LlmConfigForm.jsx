@@ -45,6 +45,8 @@ export function LlmConfigForm({ api, onSuccess, isOnboarding = false }) {
     setCustomModel,
     supervisorModel,
     setSupervisorModel,
+    verifierModel,
+    setVerifierModel,
     showAdvanced,
     setShowAdvanced,
     jevEnabled,
@@ -268,20 +270,46 @@ export function LlmConfigForm({ api, onSuccess, isOnboarding = false }) {
         </button>
 
         {showAdvanced && (
-          <div className="p-3.5 pt-0 border-t border-slate-800/60 space-y-2 mt-2">
-            <label className="block text-[11px] font-semibold text-slate-400">
-              Supervisor Model (Optional)
-            </label>
-            <input
-              type="text"
-              value={supervisorModel}
-              onChange={(e) => setSupervisorModel(e.target.value)}
-              placeholder={`Defaults to primary model (${activeModelName || 'same as above'})`}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 px-3 text-xs text-slate-200 placeholder-slate-600 focus:border-cyan-500 focus:outline-none font-mono"
-            />
-            <p className="text-[10px] text-slate-500">
-              Specialized supervisor router agent in the 15-stage remediation graph. Leave empty to use primary model.
-            </p>
+          <div className="p-3.5 pt-0 border-t border-slate-800/60 space-y-4 mt-2">
+            <div className="space-y-2">
+              <label
+                htmlFor="llm-supervisor-model"
+                className="block text-[11px] font-semibold text-slate-400"
+              >
+                Supervisor Model (Optional)
+              </label>
+              <input
+                id="llm-supervisor-model"
+                type="text"
+                value={supervisorModel}
+                onChange={(e) => setSupervisorModel(e.target.value)}
+                placeholder={`Defaults to primary model (${activeModelName || 'same as above'})`}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 px-3 text-xs text-slate-200 placeholder-slate-600 focus:border-cyan-500 focus:outline-none font-mono"
+              />
+              <p className="text-[10px] text-slate-500">
+                Specialized supervisor router agent in the 15-stage remediation graph. Leave empty to use primary model.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="llm-verifier-model"
+                className="block text-[11px] font-semibold text-slate-400"
+              >
+                Verifier Model (Optional)
+              </label>
+              <input
+                id="llm-verifier-model"
+                type="text"
+                value={verifierModel}
+                onChange={(e) => setVerifierModel(e.target.value)}
+                placeholder={`Defaults to primary model (${activeModelName || 'same as above'})`}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-1.5 px-3 text-xs text-slate-200 placeholder-slate-600 focus:border-cyan-500 focus:outline-none font-mono"
+              />
+              <p className="text-[10px] text-slate-500">
+                Independent fresh-context patch verifier model using your configured endpoint and API key. Leave empty to use primary model.
+              </p>
+            </div>
           </div>
         )}
       </div>

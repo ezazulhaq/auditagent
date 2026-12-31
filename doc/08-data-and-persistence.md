@@ -242,6 +242,7 @@ Stores encrypted Bring-Your-Own-Key (BYOK) provider credentials and model choice
 | `base_url` | `VARCHAR(512)` | Optional custom API base URL for OpenAI-compatible endpoints. |
 | `model_name` | `VARCHAR(128)` | Selected primary model identifier (e.g. `anthropic/claude-3.5-sonnet`), non-null. |
 | `supervisor_model_name` | `VARCHAR(128)` | Optional separate model identifier for the multi-agent supervisor. |
+| `verifier_model_name` | `VARCHAR(255)` | Optional separate model identifier for the independent fresh-context patch verifier in BYOK mode (reuses user's `base_url` and API key; falls back to `model_name`). |
 | `jev_enabled` | `BOOLEAN` | Whether SystemOne (TypeSafe Jev) decision engine is enabled for this user. When null, defaults to system default. |
 | `jev_model_name` | `VARCHAR(128)` | Model identifier for SystemOne decision engine (defaults to `typesafe/jev-1.14`). |
 | `jev_base_url` | `VARCHAR(512)` | Optional custom endpoint URL for SystemOne / Jev calls. |
@@ -489,7 +490,7 @@ To ensure zero breaking changes across existing domain mappers, record construct
 ### Startup Pre-flight Orphan Cleanup & Schema Migration
 
 Before Hibernate applies schema updates (`ddl-auto: update`), existing databases might contain orphaned child rows (e.g. messages or steps with invalid foreign references) or miss recently added columns when running under strict schema validation. `DatabasePreflightCleanup` executes via `DataSource` prior to `LocalContainerEntityManagerFactoryBean` initialization to:
-1. Apply idempotent DDL column additions (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`) for entities such as `user_llm_configs` (`jev_enabled`, `jev_model_name`, `jev_base_url`, `jev_api_key_encrypted`) and `vulnerabilities` (`triage_actionable`, `triage_confidence`, `triage_classification`).
+1. Apply idempotent DDL column additions (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS`) for entities such as `user_llm_configs` (`jev_enabled`, `jev_model_name`, `jev_base_url`, `jev_api_key_encrypted`, `verifier_model_name`) and `vulnerabilities` (`triage_actionable`, `triage_confidence`, `triage_classification`).
 2. Purge orphaned records from child tables (`memory_messages`, `agent_runs`, `agent_steps`, `verification_results`, `run_changes`, `graph_checkpoints`, `graph_node_events`, `subagent_states`, `user_sessions`, `user_notifications`, `user_llm_configs`, `scan_snapshots`, `scan_history_stats`), ensuring seamless foreign key constraint creation.
 
 ### Domain Data Services
